@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en" id="top">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f5ee">
+  <meta name="description" content="Lorikeet is a unified multimodal model for panoramic photography, perception, and editing. Explore its results and watch the demo film.">
+  <title>Lorikeet — Panoramic Photography, Perception, and Editing</title>
+  <link rel="icon" href="assets/lorikeet-mark.webp" type="image/webp">
+  <script>document.documentElement.dataset.opening = new URLSearchParams(location.search).get("opening") === "film" ? "film" : "scene";</script>
+  <link rel="stylesheet" href="styles.css">
+  <script src="cases.js" defer></script>
+  <script src="site.js" defer></script>
+  <script src="scene.js" defer></script>
+  <script src="film.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="#top" aria-label="Lorikeet home">
+        <img src="assets/lorikeet-mark.webp" width="38" height="38" alt="">
+        <span>Lorikeet</span>
+      </a>
+      <nav class="main-nav" aria-label="Project">
+        <a href="#scene">Scene</a>
+        <a href="#results">Results</a>
+        <a href="#film">Film</a>
+        <a href="#method">Method</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="opening" id="opening">
+      <div class="opening-intro shell">
+        <h1>The whole <em>panorama.</em></h1>
+        <div class="opening-copy">
+          <p>A unified multimodal model for 360° photography, perception, and editing.</p>
+          <nav class="opening-switch" aria-label="Homepage version">
+            <a href="index.html" data-preview="scene" aria-current="page">Scene first</a>
+            <a href="film-first.html" data-preview="film">Film first</a>
+          </nav>
+        </div>
+      </div>
+      <section class="scene-section" id="scene" aria-labelledby="scene-title">
+        <div class="shell">
+          <h2 class="scene-title" id="scene-title">Explore one scene</h2>
+          <figure class="scene-figure" data-active-group="perception">
+            <div class="wipe scene-wipe" style="--split: 39%">
+              <img class="wipe-image" src="assets/results/depth.webp" width="1024" height="512" alt="Depth estimated by Lorikeet for the demonstration room">
+              <img class="wipe-image wipe-result" src="assets/results/panorama.webp" width="1024" height="512" alt="Input panorama of the same room">
+              <img class="wipe-overlay" alt="" aria-hidden="true" hidden>
+              <div class="scene-dissolve" aria-hidden="true" hidden></div>
+              <span class="wipe-label wipe-label-left" aria-hidden="true">Depth estimation</span>
+              <span class="wipe-label wipe-label-right" aria-hidden="true">Input panorama</span>
+              <div class="wipe-bar" aria-hidden="true"></div>
+              <div class="wipe-handle" aria-hidden="true"><i></i><i></i></div>
+              <input class="wipe-range" type="range" min="0" max="100" value="39" aria-label="Compare estimated depth with the input panorama">
+            </div>
+            <figcaption class="scene-caption">
+              <div class="scene-category-bar">
+                <div class="scene-groups" id="scene-groups" role="group" aria-label="Scene task categories">
+                  <button type="button" data-scene-group="photography" aria-pressed="false" aria-controls="scene-tasks">Photography</button>
+                  <button type="button" data-scene-group="perception" aria-pressed="true" aria-controls="scene-tasks">Perception</button>
+                  <button type="button" data-scene-group="editing" aria-pressed="false" aria-controls="scene-tasks">Editing</button>
+                </div>
+                <button class="scene-tour" id="scene-tour" type="button" aria-controls="scene" hidden>
+                  <span class="scene-tour-icon" aria-hidden="true"></span>
+                  <span id="scene-tour-label">Play demo</span>
+                </button>
+              </div>
+              <div class="scene-detail">
+                <div class="scene-tasks" id="scene-tasks" role="group" aria-label="Tasks for this scene"></div>
+                <p class="scene-note" id="scene-note" aria-live="polite">Drag across the room to compare Lorikeet’s depth estimate with the input.</p>
+              </div>
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+    </div>
+
+    <section class="section shell" id="results" aria-labelledby="results-title">
+      <div class="section-heading">
+        <h2 id="results-title">Selected comparisons</h2>
+      </div>
+      <div class="results-viewer" id="gallery">
+        <nav class="result-menu" id="result-menu" aria-label="Result categories and tasks">
+          <div class="result-group">
+            <button class="result-category" type="button" data-group="photography" aria-expanded="true" aria-controls="tasks-photography">Photography</button>
+            <div class="result-tasks" id="tasks-photography" role="group" aria-label="Photography tasks"></div>
+          </div>
+          <div class="result-group">
+            <button class="result-category" type="button" data-group="perception" aria-expanded="false" aria-controls="tasks-perception">Perception</button>
+            <div class="result-tasks" id="tasks-perception" role="group" aria-label="Perception tasks" hidden></div>
+          </div>
+          <div class="result-group">
+            <button class="result-category" type="button" data-group="editing" aria-expanded="false" aria-controls="tasks-editing">Editing</button>
+            <div class="result-tasks" id="tasks-editing" role="group" aria-label="Editing tasks" hidden></div>
+          </div>
+        </nav>
+        <div class="result-body" data-active-group="photography">
+          <div class="result-cases" id="result-cases" role="group" aria-label="Examples"></div>
+          <figure class="result-figure" aria-labelledby="result-name">
+            <h3 class="sr-only" id="result-name">Stitching – Canopy seams</h3>
+            <div class="wipe result-wipe">
+              <img class="wipe-image" src="assets/results/stitch-015656-detail-combined.webp" width="1024" height="512" loading="lazy" alt="Combined top and bottom ERP inputs for the canopy scene">
+              <img class="wipe-image wipe-result" src="assets/results/stitch-015656-detail-lorikeet.webp" width="1024" height="512" loading="lazy" alt="Lorikeet result for the same canopy scene">
+              <img class="wipe-overlay" alt="" aria-hidden="true" hidden>
+              <span class="wipe-label wipe-label-left" aria-hidden="true">Top + bottom (ERP)</span>
+              <span class="wipe-label wipe-label-right" aria-hidden="true">Lorikeet</span>
+              <div class="wipe-bar" aria-hidden="true"></div>
+              <div class="wipe-handle" aria-hidden="true"><i></i><i></i></div>
+              <input class="wipe-range" type="range" min="0" max="100" value="50" aria-label="Compare combined projected inputs with Lorikeet">
+            </div>
+            <figcaption class="result-caption">
+              <div class="result-toolbar" id="result-toolbar">
+                <div class="comparison-hints">
+                  <span class="comparison-hint">Drag to compare</span>
+                  <span class="mask-key" id="mask-key" hidden>Mask boundary</span>
+                </div>
+                <div class="result-options" id="result-options"></div>
+              </div>
+              <div class="result-note" id="result-annotation" aria-live="polite">
+                <span id="result-note-label" hidden></span>
+                <p id="result-note"></p>
+              </div>
+              <div class="caption-comparison" id="caption-comparison" hidden>
+                <div class="caption-legend" aria-label="Phrase annotations">
+                  <span class="caption-accurate">Supported</span>
+                  <span class="caption-inaccurate">Inaccurate</span>
+                  <span class="caption-uncertain">Uncertain</span>
+                </div>
+                <div class="caption-pair" id="caption-pair"></div>
+              </div>
+              <details class="result-prompt" id="result-prompt" hidden>
+                <summary>Editing prompt</summary>
+                <p id="result-prompt-text"></p>
+              </details>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+      <div class="gallery-footer">
+        <a class="text-link" href="assets/qualitative-overview.webp" data-figure="qualitative">Full qualitative comparison <span aria-hidden="true">↗</span></a>
+      </div>
+    </section>
+
+    <section class="film-section" id="film" aria-labelledby="film-title">
+      <div class="shell">
+        <h2 class="film-title" id="film-title">The demo film</h2>
+        <figure class="film-figure">
+          <div class="film-deck" id="film-deck">
+            <div class="film-player" id="film-player">
+              <video id="demo-video" controls playsinline preload="none" poster="assets/film-poster.webp" src="assets/lorikeet-film.mp4" aria-label="Lorikeet demo film, 1 minute and 45 seconds">
+                <a href="assets/lorikeet-film.mp4">Open the demo film</a>
+              </video>
+              <button class="film-toggle" id="film-toggle" type="button" aria-label="Play film" hidden>
+                <span class="play-icon" aria-hidden="true"></span>
+              </button>
+              <div class="film-utilities" id="film-utilities" role="group" aria-label="Film settings" hidden>
+                <button class="film-icon-button" id="film-mute" type="button" aria-label="Mute film" title="Mute film" aria-pressed="false">
+                  <span class="sound-icon" aria-hidden="true"></span>
+                </button>
+                <button class="film-icon-button" id="film-fullscreen" type="button" aria-label="Enter fullscreen" title="Enter fullscreen">
+                  <span class="fullscreen-icon" aria-hidden="true"></span>
+                </button>
+              </div>
+              <div class="film-chapters" id="film-chapters" role="group" aria-label="Film chapters" hidden></div>
+              <span class="film-chapter-tip" id="film-chapter-tip" aria-hidden="true" hidden></span>
+            </div>
+          </div>
+          <figcaption class="film-credit">
+            <p>Music edited to picture. <a href="https://www.scottbuckley.com.au/library/simplicity/" target="_blank" rel="noopener">“Simplicity” by Scott Buckley</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></p>
+            <a href="assets/lorikeet-film.mp4" download>Download MP4 <span aria-hidden="true">↓</span></a>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section shell method" id="method" aria-labelledby="method-title">
+      <div class="method-intro">
+        <h2 id="method-title">One model.<br><em>Thirteen tasks.</em></h2>
+        <div class="abstract" id="abstract">
+          <h3>Abstract</h3>
+          <p>Lorikeet unifies panoramic photography, perception, and editing in one multimodal model. It accepts camera-native dual-fisheye views or an equirectangular panorama. A shared generation pipeline produces images and dense predictions on an equirectangular canvas, while a language branch generates scene descriptions across spherical orientations.</p>
+        </div>
+      </div>
+      <div class="method-figures">
+        <a class="method-figure" href="assets/teaser.webp" data-figure="teaser">
+          <div class="method-image"><img src="assets/teaser.webp" width="2382" height="1307" loading="lazy" alt="Teaser showing Lorikeet’s input formats and example outputs for photography, perception, and editing"></div>
+          <span>Task overview <span aria-hidden="true">↗</span></span>
+        </a>
+        <a class="method-figure" href="assets/framework.webp" data-figure="framework">
+          <div class="method-image"><img src="assets/framework.webp" width="2391" height="1086" loading="lazy" alt="Diagram of Lorikeet’s panoramic understanding and prompt-conditioned generation pathways"></div>
+          <span>Model architecture <span aria-hidden="true">↗</span></span>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <span>Lorikeet</span>
+      <a class="text-link" href="#top">Back to top <span aria-hidden="true">↑</span></a>
+    </div>
+  </footer>
+
+  <dialog id="detail" aria-labelledby="detail-title">
+    <div class="detail-header">
+      <h2 id="detail-title"></h2>
+      <form method="dialog"><button class="detail-close" aria-label="Close" autofocus>×</button></form>
+    </div>
+    <div class="detail-body" id="detail-body"></div>
+  </dialog>
+</body>
+</html>
