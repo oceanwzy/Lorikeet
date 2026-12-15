@@ -78,10 +78,6 @@ const figures = {
     title: "Full qualitative comparison",
     alt: "Ten tasks compared with specialist methods, showing inputs, model outputs, and magnified details.",
   },
-  teaser: {
-    title: "Task overview",
-    alt: "Lorikeet’s input formats and example outputs for photography, perception, and editing.",
-  },
   framework: {
     title: "Model architecture",
     alt: "Lorikeet’s panoramic understanding and prompt-conditioned generation pathways.",
@@ -246,7 +242,7 @@ function showCaptions(example) {
 }
 
 function showResult(example) {
-  resultName.textContent = `${example.title} – ${example.name}`;
+  resultName.textContent = `${example.title} · ${example.name}`;
   resultToolbar.hidden = !example.views;
   resultAnnotation.hidden = !example.views;
   captionComparison.hidden = !example.captions;
@@ -388,6 +384,70 @@ for (const category of categoryButtons) {
   });
 }
 showCases(results.photography[0]);
+
+for (const link of document.querySelectorAll("[data-result-task]")) {
+  link.addEventListener("click", (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const { activeGroup, resultTask, resultCase } = link.dataset;
+    categoryButtons.find((button) => button.dataset.group === activeGroup).click();
+    document.querySelector(`[data-task="${resultTask}"]`).click();
+    resultCases.querySelector(`[data-case="${resultCase}"]`).click();
+  });
+}
+
+const sectionNavigation = document.querySelector("#main-nav");
+const navigationToggle = document.querySelector(".nav-toggle");
+const sectionLinks = [...sectionNavigation.querySelectorAll("a")];
+navigationToggle.addEventListener("click", () => {
+  navigationToggle.setAttribute("aria-expanded", String(navigationToggle.getAttribute("aria-expanded") !== "true"));
+});
+document.addEventListener("click", (event) => {
+  if (navigationToggle.contains(event.target)) return;
+  navigationToggle.setAttribute("aria-expanded", "false");
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || navigationToggle.getAttribute("aria-expanded") !== "true") return;
+  navigationToggle.setAttribute("aria-expanded", "false");
+  navigationToggle.focus();
+});
+
+const overviewSection = document.querySelector("#overview");
+const linkedSections = sectionLinks.map((link) => ({
+  link,
+  section: document.querySelector(link.hash),
+}));
+let navFrame;
+
+function updateCurrentSection() {
+  navFrame = undefined;
+  document.body.toggleAttribute("data-hero-nav", overviewSection.getBoundingClientRect().bottom > 110);
+  const guide = Math.min(140, innerHeight * .24);
+  let current = linkedSections[0].link;
+  let nearest = -Infinity;
+  for (const { link, section } of linkedSections) {
+    const top = section.getBoundingClientRect().top;
+    if (top <= guide && top > nearest) {
+      nearest = top;
+      current = link;
+    }
+  }
+  if (scrollY > 0 && Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight - 2) {
+    current = linkedSections.at(-1).link;
+  }
+  for (const link of sectionLinks) {
+    if (link === current) link.setAttribute("aria-current", "location");
+    else link.removeAttribute("aria-current");
+  }
+}
+
+function queueSectionUpdate() {
+  if (!navFrame) navFrame = requestAnimationFrame(updateCurrentSection);
+}
+
+addEventListener("scroll", queueSectionUpdate, { passive: true });
+addEventListener("resize", queueSectionUpdate);
+addEventListener("load", queueSectionUpdate);
+queueSectionUpdate();
 
 document.querySelectorAll("[data-figure]").forEach((link) => {
   link.setAttribute("aria-haspopup", "dialog");

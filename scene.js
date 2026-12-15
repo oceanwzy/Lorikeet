@@ -3,13 +3,7 @@ const sceneSection = document.querySelector("#scene");
 const openingMode = document.documentElement.dataset.opening;
 
 if (openingMode === "film") {
-  opening.after(sceneSection);
-  opening.append(document.querySelector("#film"));
-  document.querySelector('meta[name="theme-color"]').content = "#101d18";
-}
-for (const link of document.querySelectorAll("[data-preview]")) {
-  if (link.dataset.preview === openingMode) link.setAttribute("aria-current", "page");
-  else link.removeAttribute("aria-current");
+  opening.insertBefore(document.querySelector("#film"), sceneSection);
 }
 
 const scenePanorama = { file: "panorama", label: "Input panorama", alt: "Input panorama of the V19 demonstration room" };
