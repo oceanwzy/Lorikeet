@@ -13,31 +13,26 @@ const sceneExamples = {
       id: "stitching", name: "Stitching",
       input: { file: "stitch-combined", label: "Top + bottom (ERP)" },
       output: { file: "stitched", label: "Stitched panorama" },
-      note: "Compare the two projected fisheye views with the stitched panorama.",
     },
     {
       id: "super-resolution", name: "Super-resolution",
       input: { file: "sr-input-panorama", label: "Low resolution" },
       output: { file: "sr-result-panorama", label: "Super-resolution" },
       split: 27,
-      note: "Look at the window frames and the edges of the dining furniture.",
     },
   ],
   perception: [
     {
       id: "depth", name: "Depth",
       output: { file: "depth", label: "Depth estimation" },
-      note: "Drag across the room to compare the input and Lorikeet’s depth estimate.",
     },
     {
       id: "normals", name: "Normals",
       output: { file: "normals", label: "Surface normals" },
-      note: "Compare how the normals capture the curved wall and the faces of the shelves.",
     },
     {
       id: "instances", name: "Instances",
       output: { file: "instances", label: "Instance segmentation" },
-      note: "Colors separate individual objects, including the chairs and the objects on the table.",
     },
     {
       id: "understanding", name: "Understanding",
@@ -51,7 +46,6 @@ const sceneExamples = {
       output: { file: "inpainting-result", label: "Restored panorama" },
       split: 77,
       outline: "inpainting-outline",
-      note: "The dashed outline traces the area to restore.",
     },
     {
       id: "outpainting", name: "Outpainting",
@@ -59,21 +53,20 @@ const sceneExamples = {
       output: { file: "outpainting-result", label: "Expanded panorama" },
       split: 44,
       outline: "outpainting-outline",
-      note: "The dashed outline traces the observed region of the panorama.",
     },
     {
       id: "addition", name: "Object addition",
       output: { file: "scene-addition", label: "Plant added" },
       split: 36,
       outline: "scene-addition-outline",
-      note: "Add a green houseplant in a white flowerpot to the left of the small table lamp.",
+      prompt: "Add a green houseplant in a white flowerpot to the left of the small table lamp.",
     },
     {
       id: "erasure", name: "Object erasure",
       output: { file: "scene-erasure", label: "Mirror removed" },
       split: 83,
       outline: "scene-erasure-outline",
-      note: "Remove the rectangular wall mirror above the long black table on the right.",
+      prompt: "Remove the rectangular wall mirror above the long black table on the right.",
     },
   ],
 };
@@ -81,6 +74,7 @@ const sceneExamples = {
 const sceneFigure = sceneSection.querySelector(".scene-figure");
 const sceneStage = sceneSection.querySelector(".scene-wipe");
 const sceneWipe = bindWipe(sceneStage);
+const sceneRange = sceneStage.querySelector(".wipe-range");
 const sceneDissolve = sceneStage.querySelector(".scene-dissolve");
 const sceneGroups = document.querySelector("#scene-groups");
 const sceneTasks = document.querySelector("#scene-tasks");
@@ -111,6 +105,7 @@ let tourStatus = "idle";
 let stepsRemaining = 0;
 let step = null;
 let pendingStep = null;
+let pendingSelection;
 let frame = 0;
 let lastFrameAt = null;
 
@@ -120,8 +115,7 @@ function selectSceneExample(index, split) {
   const input = example.input || scenePanorama;
   const output = example.output && { ...example.output, alt: `${example.output.label} for the demonstration room` };
   const defaultSplit = example.split ?? 39;
-  const keepSplit = group === "perception" && previous?.group === group && previous.example.output
-    && sceneWipe.getSplit() > 2 && sceneWipe.getSplit() < 98;
+  const keepSplit = previous?.example.output;
   sceneWipe.show(
     output || input,
     output && { ...input, alt: input.alt || `${input.label} for the same room` },
@@ -141,7 +135,8 @@ function selectSceneExample(index, split) {
   }
   updateSelection(sceneTasks, sceneTasks.querySelector(`[data-scene-task="${example.id}"]`));
   sceneFigure.dataset.activeGroup = group;
-  sceneNote.textContent = example.quote ? `“${example.quote}” — Lorikeet` : example.note;
+  sceneNote.textContent = example.quote || example.prompt || "";
+  sceneNote.hidden = !sceneNote.textContent;
   selectedIndex = index;
 }
 
@@ -155,13 +150,11 @@ function holdSceneFrame() {
   sceneDissolve.style.opacity = "1";
   sceneDissolve.replaceChildren(...images.map((image) => image.cloneNode()));
   sceneDissolve.hidden = false;
-  sceneStage.setAttribute("data-dissolving", "");
 }
 
 function clearDissolve() {
   if (sceneDissolve.hidden) return;
   sceneDissolve.hidden = true;
-  sceneStage.removeAttribute("data-dissolving");
   sceneDissolve.replaceChildren();
 }
 
@@ -196,7 +189,9 @@ function takeOverTour() {
   stopClock();
   step = null;
   pendingStep = null;
+  pendingSelection = undefined;
   clearDissolve();
+  sceneStage.style.removeProperty("--divider-opacity");
   sceneFigure.style.removeProperty("--tour-progress");
   if (tourStatus !== "idle") setTourStatus("paused");
 }
@@ -206,8 +201,8 @@ function pauseTour() {
   setTourStatus("paused");
 }
 
-function scheduleStep(index, from, dissolve) {
-  const request = { index, from, dissolve, ready: false };
+function scheduleStep(index, dissolve) {
+  const request = { index, dissolve, ready: false };
   pendingStep = request;
   prepareTourStep(tourSteps[index].example).then(() => {
     if (pendingStep !== request) return;
@@ -216,18 +211,22 @@ function scheduleStep(index, from, dissolve) {
   });
 }
 
-function beginStep({ index, from, dissolve }) {
+function beginStep({ index, dissolve }) {
   const { example } = tourSteps[index];
+  const from = sceneWipe.getSplit();
+  const to = from > 50 ? 0 : 100;
   const fade = dissolve && !reducedMotion.matches;
-  const sweep = example.output && !reducedMotion.matches && from < 100
-    ? Math.max(370, sweepDuration * (1 - from / 100))
+  const sweep = example.output && !reducedMotion.matches
+    ? Math.max(370, sweepDuration * Math.abs(to - from) / 100)
     : 0;
   const lead = fade ? dissolveDuration + 160 : 0;
+  if (dissolve || !sweep) sceneStage.style.setProperty("--divider-opacity", "0");
   if (fade) holdSceneFrame();
   selectSceneExample(index, reducedMotion.matches && example.output ? 100 : from);
   sceneFigure.style.setProperty("--tour-progress", "0%");
   step = {
     from,
+    to,
     sweep,
     lead,
     duration: example.output ? lead + sweep + settleDuration : captionDuration,
@@ -260,9 +259,14 @@ function animateTour(now) {
     if (fade === 1) clearDissolve();
   }
   if (step.sweep) {
-    const t = Math.max(0, Math.min(1, (step.elapsed - step.lead) / step.sweep));
+    const movementTime = step.elapsed - step.lead;
+    const t = Math.max(0, Math.min(1, movementTime / step.sweep));
     const eased = t ** 3 * (10 + t * (-15 + 6 * t));
-    sceneWipe.setSplit(step.from + (100 - step.from) * eased);
+    const split = step.from + (step.to - step.from) * eased;
+    const distanceFromEdge = Math.min(split, 100 - split);
+    const dividerOpacity = Math.max(0, Math.min(1, movementTime / 180, (distanceFromEdge - 1.5) / 3.5));
+    sceneStage.style.setProperty("--divider-opacity", dividerOpacity);
+    sceneWipe.setSplit(split);
   }
   const completion = Math.min(1, step.elapsed / step.duration);
   sceneFigure.style.setProperty("--tour-progress", `${completion * 100}%`);
@@ -270,7 +274,7 @@ function animateTour(now) {
     queueTour();
   } else if (--stepsRemaining > 0) {
     step = null;
-    scheduleStep((selectedIndex + 1) % tourSteps.length, 0, true);
+    scheduleStep((selectedIndex + 1) % tourSteps.length, true);
   } else {
     step = null;
     stopClock();
@@ -278,10 +282,10 @@ function animateTour(now) {
   }
 }
 
-function startTour(rewind = false) {
+function startTour() {
   stepsRemaining = tourSteps.length;
   setTourStatus("playing");
-  scheduleStep(selectedIndex, rewind ? 0 : sceneWipe.getSplit(), rewind);
+  scheduleStep(selectedIndex, false);
 }
 
 function updateTourVisibility() {
@@ -292,11 +296,21 @@ function updateTourVisibility() {
   if (automaticPending) {
     automaticPending = false;
     if (tourStatus === "idle" && !reducedMotion.matches) {
-      startTour(true);
+      startTour();
       return;
     }
   }
   queueTour();
+}
+
+function chooseSceneExample(index) {
+  const request = {};
+  pendingSelection = request;
+  prepareTourStep(tourSteps[index].example).then(() => {
+    if (pendingSelection !== request) return;
+    pendingSelection = undefined;
+    selectSceneExample(index);
+  });
 }
 
 sceneGroups.addEventListener("click", (event) => {
@@ -304,19 +318,23 @@ sceneGroups.addEventListener("click", (event) => {
   if (!button) return;
   takeOverTour();
   if (button.getAttribute("aria-pressed") === "true") return;
-  selectSceneExample(stepByTask.get(sceneExamples[button.dataset.sceneGroup][0].id));
+  chooseSceneExample(stepByTask.get(sceneExamples[button.dataset.sceneGroup][0].id));
 });
 sceneTasks.addEventListener("click", (event) => {
   const button = event.target.closest("[data-scene-task]");
   if (!button) return;
   takeOverTour();
   if (button.getAttribute("aria-pressed") === "true") return;
-  selectSceneExample(stepByTask.get(button.dataset.sceneTask));
+  chooseSceneExample(stepByTask.get(button.dataset.sceneTask));
 });
 sceneStage.addEventListener("pointerdown", takeOverTour, { capture: true });
 sceneStage.addEventListener("input", takeOverTour);
 sceneFigure.addEventListener("focusin", (event) => {
   if (sceneTour.contains(event.target) || !event.target.matches(":focus-visible")) return;
+  if (event.target === sceneRange) {
+    takeOverTour();
+    return;
+  }
   automaticPending = false;
   if (tourStatus === "playing") pauseTour();
 });
@@ -328,7 +346,8 @@ sceneTour.addEventListener("click", () => {
     setTourStatus("playing");
     queueTour();
   } else {
-    startTour(tourStatus === "ended" && selectedIndex === 0);
+    pendingSelection = undefined;
+    startTour();
   }
 });
 document.addEventListener("visibilitychange", updateTourVisibility);

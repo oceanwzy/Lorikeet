@@ -11,13 +11,18 @@
   <meta property="og:image" content="https://oceanwzy.github.io/Lorikeet/assets/teaser.webp">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/lorikeet-mark.webp" type="image/webp">
-  <script>document.documentElement.dataset.opening = new URLSearchParams(location.search).get("opening") === "film" ? "film" : "scene";</script>
-  <link rel="stylesheet" href="styles.css">
-  <script src="cases.js" defer></script>
-  <script src="site.js" defer></script>
+  <script>
+    const pageOptions = new URLSearchParams(location.search);
+    document.documentElement.dataset.opening = pageOptions.get("opening") === "film" ? "film" : "scene";
+    document.documentElement.dataset.panorama = pageOptions.get("panorama") === "overview" ? "overview" : "results";
+  </script>
+  <link rel="stylesheet" href="styles.css?v=20261216-5">
+  <script src="cases.js?v=20261216-3" defer></script>
+  <script src="panorama.js?v=20261216-2" defer></script>
+  <script src="site.js?v=20261216-2" defer></script>
   <script src="scene.js" defer></script>
   <script src="film.js" defer></script>
-  <script src="benchmarks.js" defer></script>
+  <script src="benchmarks.js?v=20261216-5" defer></script>
   <script src="motion.js" defer></script>
   <script src="mosaic.js" defer></script>
   <script src="camera.js" defer></script>
@@ -34,10 +39,11 @@
       <a href="#overview" aria-current="location">Overview</a>
       <a href="#scene">Interactive demo</a>
       <a href="#film">Video</a>
-      <a href="#motivation">Motivation</a>
+      <a href="#motivation">Capture</a>
       <a href="#method">Method</a>
       <a href="#results">Visual results</a>
       <a href="#benchmarks">Benchmarks</a>
+      <a href="#bibtex">BibTeX</a>
     </nav>
   </header>
 
@@ -49,7 +55,6 @@
         <div class="hero-grid"></div>
         <div class="hero-light"></div>
         <canvas class="mosaic-trails"></canvas>
-        <div class="mosaic-hover"></div>
       </div>
       <div class="shell hero-inner">
         <div class="hero-wordmark">
@@ -57,18 +62,48 @@
           <h1 id="project-name">Lorikeet</h1>
         </div>
         <p class="hero-title">A Unified Multimodal Model for Panoramic Photography, Perception, and Editing</p>
-        <p class="hero-summary">From unstitched dual-fisheye views or a single panorama, one model supports <strong>13 panoramic tasks</strong>.</p>
-        <div class="hero-actions">
-          <a class="project-button project-button-primary" href="#scene">Explore the demo <span aria-hidden="true">↓</span></a>
-          <a class="project-button" href="#film"><span class="button-play" aria-hidden="true"></span> Watch the film</a>
+        <div class="project-byline">
+          <ul class="project-authors" aria-label="Authors">
+            <li>Junsong Zhang<sup>1</sup></li>
+            <li>Ziyang Wang<sup>1</sup></li>
+            <li>Chunyu Lin<sup>1</sup></li>
+            <li>Lang Nie<sup>2</sup></li>
+            <li>Zhijie Shen<sup>1</sup></li>
+            <li>Yinxi He<sup>1</sup></li>
+            <li>Rongxin Xu<sup>3</sup></li>
+            <li>Tao Hu<sup>3</sup></li>
+            <li>Huaida Liu<sup>3</sup></li>
+            <li>Kang Liao<sup>4,5</sup></li>
+          </ul>
+          <ul class="project-affiliations" aria-label="Affiliations">
+            <li><sup>1</sup> Beijing Jiaotong University</li>
+            <li><sup>2</sup> Chongqing University of Posts and Telecommunications</li>
+            <li><sup>3</sup> DJI</li>
+            <li><sup>4</sup> Department of Computer Science, ETH Zurich</li>
+            <li><sup>5</sup> Nanyang Technological University</li>
+          </ul>
         </div>
+        <nav class="hero-actions" aria-label="Project resources">
+          <span class="project-button project-resource-pending">Paper <small>Coming soon</small></span>
+          <a class="project-button" href="https://github.com/iuiuJaon/Lorikeet">Code <span aria-hidden="true">↗</span></a>
+          <a class="project-button" href="#film"><span class="button-play" aria-hidden="true"></span> Video</a>
+          <a class="project-button project-button-primary" href="#scene">Explore the demo <span aria-hidden="true">↓</span></a>
+        </nav>
       </div>
+      <section class="opening-panorama shell" id="opening-panorama" aria-labelledby="opening-panorama-title" hidden>
+        <div class="opening-panorama-heading"><h2 id="opening-panorama-title">Explore in 360°</h2></div>
+        <figure class="panorama-card">
+          <div class="panorama-controls" id="opening-panorama-controls"></div>
+          <div class="panorama-stage" id="opening-panorama-stage">
+            <img class="panorama-fallback" src="assets/results/panorama.webp" alt="Input panorama of the demonstration room" width="1024" height="512" loading="lazy">
+            <p class="panorama-status" role="status" hidden></p>
+          </div>
+          <figcaption class="panorama-caption" id="opening-panorama-caption" aria-live="polite"></figcaption>
+        </figure>
+      </section>
     </section>
 
     <div class="opening" id="opening">
-      <div class="shell opening-header">
-        <p class="eyebrow">Project overview</p>
-      </div>
       <section class="scene-section" id="scene" aria-labelledby="scene-title">
         <div class="shell">
           <div class="section-heading">
@@ -89,7 +124,6 @@
               </div>
               <div class="scene-detail">
                 <div class="scene-tasks" id="scene-tasks" role="group" aria-label="Tasks for this scene"></div>
-                <p class="scene-note" id="scene-note" aria-live="polite">Drag across the room to compare Lorikeet’s depth estimate with the input.</p>
               </div>
             </figcaption>
             <div class="wipe scene-wipe" style="--split: 39%">
@@ -103,6 +137,7 @@
               <div class="wipe-handle" aria-hidden="true"><i></i><i></i></div>
               <input class="wipe-range" type="range" min="0" max="100" value="39" aria-label="Compare estimated depth with the input panorama">
             </div>
+            <p class="scene-note" id="scene-note" aria-live="polite" hidden></p>
           </figure>
         </div>
       </section>
@@ -110,12 +145,11 @@
         <div class="shell">
           <div class="section-heading">
             <h2 id="film-title">Overview video</h2>
-            <p>Click the chapter markers in the film to jump to a task.</p>
           </div>
           <figure class="film-figure">
             <div class="film-deck" id="film-deck">
               <div class="film-player" id="film-player">
-                <video id="demo-video" controls playsinline preload="none" poster="assets/film-poster.webp" src="assets/lorikeet-film.mp4" aria-label="Lorikeet demo film, 1 minute and 45 seconds">
+                <video id="demo-video" controls playsinline preload="metadata" poster="assets/film-poster.webp" src="assets/lorikeet-film.mp4" aria-label="Lorikeet demo film, 1 minute and 45 seconds">
                   <a href="assets/lorikeet-film.mp4">Open the demo film</a>
                 </video>
                 <button class="film-toggle" id="film-toggle" type="button" aria-label="Play film" hidden>
@@ -141,9 +175,8 @@
     <section class="section section-band" id="motivation" aria-labelledby="motivation-title">
       <div class="shell">
         <div class="section-heading">
-          <p class="eyebrow">Motivation</p>
-          <h2 id="motivation-title">Two lenses, one panorama</h2>
-          <p>Two opposing fisheye lenses capture the demo room. Lorikeet accepts the two unstitched views or a single equirectangular panorama.</p>
+          <h2 id="motivation-title">Panoramic capture</h2>
+          <p>Conventional pipelines stitch the two fisheye views before running perception or editing. Lorikeet can take the unstitched views as input directly.</p>
         </div>
         <figure class="capture-figure" aria-labelledby="motivation-title" aria-describedby="capture-caption">
           <div class="capture-diagram">
@@ -185,7 +218,7 @@
             </div>
           </div>
           <figcaption class="capture-caption" id="capture-caption">
-            <p>The two fisheye views are projected into equirectangular strips and stitched across their overlap. The <strong>baseline</strong> is the distance between the optical centers. It causes parallax near the seam.</p>
+            <p>The distance between the two optical centers causes parallax in the overlap, especially for nearby objects.</p>
             <a class="text-link" href="#gallery" data-active-group="photography" data-result-task="stitching" data-result-case="dji-0319-f000178">See real-camera stitching <span aria-hidden="true">↗</span></a>
           </figcaption>
         </figure>
@@ -196,8 +229,7 @@
       <div class="shell">
         <div class="section-heading">
           <p class="eyebrow">Method</p>
-          <h2 id="method-title">A shared model for vision and language</h2>
-          <p>Lorikeet combines a language model with a flow-matching diffusion Transformer. Scene descriptions are generated across spherical orientations, and all visual tasks use a common equirectangular canvas.</p>
+          <h2 id="method-title">Model architecture</h2>
         </div>
         <a class="method-figure" data-reveal href="assets/framework.webp" data-figure="framework" aria-label="Enlarge model architecture">
           <div class="method-image"><img src="assets/framework.webp" width="2391" height="1086" loading="lazy" alt="Lorikeet architecture, with view-consistent panoramic understanding on the left and prompt-conditioned panoramic generation on the right"></div>
@@ -205,11 +237,11 @@
         <div class="method-paths" data-reveal>
           <article>
             <h3>View-consistent understanding</h3>
-            <p>The language model describes the panorama from rotated ERP views, with training that encourages consistent scene descriptions across orientations.</p>
+            <p>The language model learns to describe the same scene consistently across rotated panoramic views.</p>
           </article>
           <article>
             <h3>Prompt-guided generation</h3>
-            <p>Task prompts guide the diffusion model to produce RGB panoramas or dense predictions. Both input formats use shared weights and the same output canvas.</p>
+            <p>A shared diffusion Transformer generates RGB panoramas or dense predictions from task prompts.</p>
           </article>
         </div>
       </div>
@@ -220,7 +252,6 @@
         <div class="section-heading">
           <p class="eyebrow">Visual results</p>
           <h2 id="results-title">Compare panoramic results</h2>
-          <p>Follow the structure of a real-camera stitching seam, the depth of thin leaves, and the floor texture after an object is removed.</p>
         </div>
         <div class="featured-grid" data-reveal>
           <a class="featured-case" href="#gallery" data-active-group="photography" data-result-task="stitching" data-result-case="dji-0319-f000178">
@@ -249,65 +280,52 @@
           </a>
         </div>
         <div class="gallery-heading" id="gallery" tabindex="-1">
-          <h3>Explore by task</h3>
-          <p>Pick an example, select the layers, then drag across the panorama.</p>
+          <h3>Lorikeet in 360°</h3>
         </div>
         <div class="results-viewer">
-          <nav class="result-menu" id="result-menu" aria-label="Result categories and tasks">
-            <div class="result-group">
-              <button class="result-category" type="button" data-group="photography" aria-expanded="true" aria-controls="tasks-photography">Photography</button>
-              <div class="result-tasks" id="tasks-photography" role="group" aria-label="Photography tasks"></div>
+          <figure class="result-figure" aria-labelledby="result-name">
+            <h4 class="result-name" id="result-name">Stitching · Demo room</h4>
+            <div class="result-controls" id="result-controls" role="group" aria-label="Panoramic result controls" hidden>
+              <label>Task<select id="result-task"></select></label>
+              <label>Example<select id="result-example"></select></label>
+              <label>View<select id="result-view"></select></label>
+              <button class="result-compare" id="result-compare" type="button" aria-pressed="false" aria-controls="result-options result-stage">Compare</button>
             </div>
-            <div class="result-group">
-              <button class="result-category" type="button" data-group="perception" aria-expanded="false" aria-controls="tasks-perception">Perception</button>
-              <div class="result-tasks" id="tasks-perception" role="group" aria-label="Perception tasks" hidden></div>
+            <div class="result-options" id="result-options" role="group" aria-label="Comparison layers" hidden></div>
+            <div class="wipe result-wipe" id="result-stage" data-single>
+              <img class="wipe-image" src="assets/results/stitched.webp" width="1024" height="512" loading="lazy" alt="Panorama stitched by Lorikeet">
+              <img class="wipe-image wipe-result" width="1024" height="512" loading="lazy" alt="">
+              <img class="wipe-overlay" alt="" aria-hidden="true" hidden>
+              <span class="wipe-label wipe-label-left" aria-hidden="true">Lorikeet</span>
+              <span class="wipe-label wipe-label-right" aria-hidden="true"></span>
+              <div class="wipe-bar" aria-hidden="true"></div>
+              <div class="sphere-divider" aria-hidden="true"></div>
+              <div class="wipe-handle" aria-hidden="true"><i></i><i></i></div>
+              <input class="wipe-range" type="range" min="0" max="100" value="50" aria-label="Comparison divider">
+              <p class="panorama-status" role="status" hidden></p>
             </div>
-            <div class="result-group">
-              <button class="result-category" type="button" data-group="editing" aria-expanded="false" aria-controls="tasks-editing">Editing</button>
-              <div class="result-tasks" id="tasks-editing" role="group" aria-label="Editing tasks" hidden></div>
-            </div>
-          </nav>
-          <div class="result-body" data-active-group="photography">
-            <div class="result-cases" id="result-cases" role="group" aria-label="Examples"></div>
-            <figure class="result-figure" aria-labelledby="result-name">
-              <h4 class="result-name" id="result-name">Stitching · Canopy seams</h4>
-              <div class="wipe result-wipe">
-                <img class="wipe-image" src="assets/results/stitch-015656-detail-combined.webp" width="1024" height="512" loading="lazy" alt="Combined top and bottom ERP inputs for the canopy scene">
-                <img class="wipe-image wipe-result" src="assets/results/stitch-015656-detail-lorikeet.webp" width="1024" height="512" loading="lazy" alt="Lorikeet result for the same canopy scene">
-                <img class="wipe-overlay" alt="" aria-hidden="true" hidden>
-                <span class="wipe-label wipe-label-left" aria-hidden="true">Top + bottom (ERP)</span>
-                <span class="wipe-label wipe-label-right" aria-hidden="true">Lorikeet</span>
-                <div class="wipe-bar" aria-hidden="true"></div>
-                <div class="wipe-handle" aria-hidden="true"><i></i><i></i></div>
-                <input class="wipe-range" type="range" min="0" max="100" value="50" aria-label="Compare combined projected inputs with Lorikeet">
+            <figcaption class="result-caption">
+              <div class="comparison-hints" id="result-guide" hidden>
+                <span id="result-comparison-hint"></span>
+                <span class="mask-key" id="mask-key" hidden>Mask boundary</span>
+                <div class="result-motion" id="result-motion" role="group" aria-label="Playback and camera controls">
+                  <button class="panorama-playback" id="result-playback" type="button" hidden></button>
+                </div>
               </div>
-              <figcaption class="result-caption">
-                <div class="result-toolbar" id="result-toolbar">
-                  <div class="comparison-hints">
-                    <span class="comparison-hint">Drag to compare</span>
-                    <span class="mask-key" id="mask-key" hidden>Mask boundary</span>
-                  </div>
-                  <div class="result-options" id="result-options"></div>
+              <div class="caption-comparison" id="caption-comparison" hidden>
+                <div class="caption-legend" aria-label="Phrase annotations">
+                  <span class="caption-accurate">Supported</span>
+                  <span class="caption-inaccurate">Inaccurate</span>
+                  <span class="caption-uncertain">Uncertain</span>
                 </div>
-                <div class="result-note" id="result-annotation" aria-live="polite">
-                  <span id="result-note-label" hidden></span>
-                  <p id="result-note"></p>
-                </div>
-                <div class="caption-comparison" id="caption-comparison" hidden>
-                  <div class="caption-legend" aria-label="Phrase annotations">
-                    <span class="caption-accurate">Supported</span>
-                    <span class="caption-inaccurate">Inaccurate</span>
-                    <span class="caption-uncertain">Uncertain</span>
-                  </div>
-                  <div class="caption-pair" id="caption-pair"></div>
-                </div>
-                <details class="result-prompt" id="result-prompt" hidden>
-                  <summary>Editing prompt</summary>
-                  <p id="result-prompt-text"></p>
-                </details>
-              </figcaption>
-            </figure>
-          </div>
+                <div class="caption-pair" id="caption-pair"></div>
+              </div>
+              <details class="result-prompt" id="result-prompt" hidden>
+                <summary>Editing prompt</summary>
+                <p id="result-prompt-text"></p>
+              </details>
+            </figcaption>
+          </figure>
         </div>
         <div class="gallery-footer">
           <a class="text-link" href="assets/qualitative-overview.webp" data-figure="qualitative">Full qualitative comparison <span aria-hidden="true">↗</span></a>
@@ -320,7 +338,7 @@
         <div class="section-heading">
           <p class="eyebrow">Benchmarks</p>
           <h2 id="benchmarks-title">Quantitative comparisons</h2>
-          <p>Joint training uses about 265,000 samples across tasks. Select a task to see the evaluation setup and results reported in Table 1.</p>
+          <p>Per-task results from Table 1 of the paper.</p>
         </div>
         <div class="benchmark-card" data-reveal id="benchmark-card">
           <div class="benchmark-tasks" id="benchmark-tasks" role="group" aria-label="Benchmark tasks"></div>
@@ -330,6 +348,20 @@
           </div>
           <p class="benchmark-key"><span>Best reported score</span> <span>↑ Higher is better · ↓ Lower is better</span></p>
         </div>
+      </div>
+    </section>
+    <section class="section section-band" id="bibtex" aria-labelledby="bibtex-title">
+      <div class="shell">
+        <div class="citation-header">
+          <h2 id="bibtex-title">BibTeX</h2>
+          <button class="citation-copy" id="citation-copy" type="button" hidden>Copy BibTeX</button>
+        </div>
+        <pre class="citation-source" id="citation-source" tabindex="0" aria-label="Provisional BibTeX citation"><code>@misc{zhang-lorikeet,
+  title  = {{Lorikeet}: A Unified Multimodal Model for Panoramic Photography, Perception, and Editing},
+  author = {Junsong Zhang and Ziyang Wang and Chunyu Lin and Lang Nie and Zhijie Shen and Yinxi He and Rongxin Xu and Tao Hu and Huaida Liu and Kang Liao},
+  note   = {Publication details forthcoming}
+}</code></pre>
+        <p class="citation-status" id="citation-status" role="status" hidden></p>
       </div>
     </section>
   </main>

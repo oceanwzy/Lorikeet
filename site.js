@@ -15,8 +15,7 @@ const results = {
     {
       key: "stitching",
       title: "Stitching",
-      name: "Dual-fisheye demo",
-      thumb: "stitched",
+      name: "Demo room",
       description: "The two projected fisheye inputs share an ERP canvas. Cyan and amber show the bounds of the top and bottom views.",
       views: {
         panorama: {
@@ -30,7 +29,6 @@ const results = {
       key: "super-resolution",
       title: "Super-resolution",
       name: "Window detail",
-      thumb: "sr-result-panorama",
       description: "Compare the low-resolution input with the recovered window and furniture details.",
       views: {
         detail: compare("sr-input", "Low resolution", "sr-result"),
@@ -43,7 +41,6 @@ const results = {
       ...task,
       key,
       name: "Demo room",
-      thumb: "panorama",
       views: { panorama: compare("panorama", "Input panorama", key, task.label, 61) },
     })),
     {
@@ -58,7 +55,6 @@ const results = {
       key: "inpainting",
       title: "Inpainting",
       name: "Demo room",
-      thumb: "inpainting-result",
       description: "Fill masked areas within an existing panorama.",
       views: { panorama: { ...compare("inpainting-input", "Masked input", "inpainting-result", "Lorikeet", 80), outline: "inpainting-outline" } },
     },
@@ -66,7 +62,6 @@ const results = {
       key: "outpainting",
       title: "Outpainting",
       name: "Demo room",
-      thumb: "outpainting-result",
       description: "Extend a partial observation to a full scene.",
       views: { panorama: { ...compare("outpainting-input", "Partial input", "outpainting-result", "Lorikeet", 42), outline: "outpainting-outline" } },
     },
@@ -97,14 +92,17 @@ function bindWipe(stage) {
   const range = stage.querySelector(".wipe-range");
   let position = range.valueAsNumber;
   let stageWidth = 0;
+  let span;
   let leftLabelEnd = 0;
   let rightLabelStart = 0;
 
   function refresh(value = position) {
     position = value;
-    const edge = stageWidth * value / 100;
+    const activeWidth = Math.min(stageWidth, span ?? stageWidth);
+    const edge = (stageWidth - activeWidth) / 2 + activeWidth * value / 100;
+    const offset = stageWidth ? edge / stageWidth * 100 : value;
     const leftPercent = Math.round(value);
-    stage.style.setProperty("--split", `${value}%`);
+    stage.style.setProperty("--split", `${offset}%`);
     stage.toggleAttribute("data-fully-before", value === 0);
     stage.toggleAttribute("data-fully-after", value === 100);
     stage.toggleAttribute("data-left-hidden", !stage.hasAttribute("data-single") && edge < leftLabelEnd);
@@ -123,7 +121,9 @@ function bindWipe(stage) {
 
   function move(clientX) {
     const bounds = stage.getBoundingClientRect();
-    range.valueAsNumber = Math.round((clientX - bounds.left) / bounds.width * 100);
+    const activeWidth = Math.min(bounds.width, span ?? bounds.width);
+    const start = bounds.left + (bounds.width - activeWidth) / 2;
+    range.valueAsNumber = Math.round((clientX - start) / activeWidth * 100);
     refresh(range.valueAsNumber);
   }
 
@@ -145,6 +145,12 @@ function bindWipe(stage) {
   return {
     getSplit: () => position,
     setSplit: refresh,
+    setSpan(width) {
+      span = width;
+      if (width === undefined) stage.style.removeProperty("--sphere-radius");
+      else stage.style.setProperty("--sphere-radius", `${width / 2}px`);
+      refresh();
+    },
     show(left, right, { split, outline, resetSplit = false } = {}) {
       const source = resultPath(left.file);
       const sameInput = before.getAttribute("src") === source && !stage.hasAttribute("data-single");
@@ -203,27 +209,115 @@ function selectControl(name, options) {
   return { label, select };
 }
 
-const resultWipe = bindWipe(document.querySelector(".result-wipe"));
-const resultBody = document.querySelector(".result-body");
-const resultCases = document.querySelector("#result-cases");
+const resultStage = document.querySelector("#result-stage");
+const resultGuide = document.querySelector("#result-guide");
+const resultPanorama = document.documentElement.dataset.panorama === "results" ? createPanoramaStage(resultStage, {
+  compare: true,
+  controlsHost: document.querySelector("#result-motion"),
+  onSphereSize: (width) => resultWipe.setSpan(width),
+  onInteraction: () => resultPlayback.pause(),
+  onUnavailable: () => resultPlayback.pause(),
+}) : null;
+const resultWipe = bindWipe(resultStage);
+const resultPlayback = bindResultPlayback(resultStage, resultWipe, resultPanorama);
+const resultTask = document.querySelector("#result-task");
+const resultExample = document.querySelector("#result-example");
+const resultView = document.querySelector("#result-view");
+const resultCompare = document.querySelector("#result-compare");
 const resultName = document.querySelector("#result-name");
-const resultToolbar = document.querySelector("#result-toolbar");
+const resultComparisonHint = document.querySelector("#result-comparison-hint");
 const maskKey = document.querySelector("#mask-key");
 const resultOptions = document.querySelector("#result-options");
-const resultAnnotation = document.querySelector("#result-annotation");
-const resultNoteLabel = document.querySelector("#result-note-label");
-const resultNote = document.querySelector("#result-note");
 const captionComparison = document.querySelector("#caption-comparison");
 const captionPair = document.querySelector("#caption-pair");
 const resultPrompt = document.querySelector("#result-prompt");
 const resultPromptText = document.querySelector("#result-prompt-text");
 
-function showCaptions(example) {
-  resultWipe.show({
-    file: example.captionPhoto,
-    label: "Input panorama",
-    alt: `Input panorama for ${example.name.toLowerCase()}`,
+let comparisonEnabled = !resultPanorama;
+let currentExamples;
+const tasksByKey = new Map();
+
+function bindResultPlayback(stage, wipe, panorama) {
+  const button = document.querySelector("#result-playback");
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const playing = { rotation: !reducedMotion.matches, comparison: !reducedMotion.matches };
+  let animation;
+  let sweep = [20, 80];
+  let onScreen = false;
+  let frame;
+
+  function refresh() {
+    cancelAnimationFrame(frame);
+    button.hidden = !animation;
+    if (!animation) return;
+
+    const running = playing[animation];
+    const purpose = animation === "rotation" ? "rotation" : "divider motion";
+    const label = `${running ? "Pause" : "Play"} ${purpose}`;
+    button.setAttribute("aria-label", label);
+    button.title = label;
+    button.toggleAttribute("data-playing", running);
+    if (!running || !onScreen || document.hidden) return;
+
+    const initialSplit = wipe.getSplit();
+    const [start, end] = sweep;
+    const center = (start + end) / 2;
+    const amplitude = (end - start) / 2;
+    const period = 5500;
+    const phase = Math.asin(Math.max(-1, Math.min(1, (initialSplit - center) / amplitude)));
+    let elapsed = 0;
+    let previous;
+
+    function animate(now) {
+      const delta = previous === undefined ? 0 : Math.min(now - previous, 50);
+      previous = now;
+      if (animation === "rotation") {
+        if (stage.dataset.projection === "sphere") panorama.rotate(delta * 0.00014, 0);
+      } else {
+        elapsed += delta;
+        const target = center + amplitude * Math.sin(phase + elapsed * 2 * Math.PI / period);
+        const progress = Math.min(1, elapsed / 480);
+        const ease = progress * progress * (3 - 2 * progress);
+        wipe.setSplit(initialSplit + (target - initialSplit) * ease);
+      }
+      frame = requestAnimationFrame(animate);
+    }
+    frame = requestAnimationFrame(animate);
+  }
+
+  button.addEventListener("click", () => {
+    if (!animation) return;
+    playing[animation] = !playing[animation];
+    refresh();
   });
+  new IntersectionObserver(([entry]) => {
+    onScreen = entry.isIntersecting;
+    refresh();
+  }).observe(stage);
+  document.addEventListener("visibilitychange", refresh);
+  reducedMotion.addEventListener("change", (event) => {
+    if (!event.matches) return;
+    playing.rotation = false;
+    playing.comparison = false;
+    refresh();
+  });
+
+  return {
+    select(kind, range = [20, 80], restart = false) {
+      animation = kind;
+      sweep = range;
+      if (restart && kind === "comparison") playing.comparison = !reducedMotion.matches;
+      refresh();
+    },
+    pause() {
+      if (!animation || !playing[animation]) return;
+      playing[animation] = false;
+      refresh();
+    },
+  };
+}
+
+function showCaptions(example) {
   captionPair.replaceChildren(...Object.entries(example.captions).map(([method, caption]) => {
     const card = createElement("article", "caption-card");
     const body = createElement("p");
@@ -243,74 +337,96 @@ function showCaptions(example) {
 
 function showResult(example) {
   resultName.textContent = `${example.title} · ${example.name}`;
-  resultToolbar.hidden = !example.views;
-  resultAnnotation.hidden = !example.views;
   captionComparison.hidden = !example.captions;
-  resultOptions.replaceChildren();
-  resultPrompt.hidden = !example.look || !example.prompt;
+  resultPrompt.hidden = !example.prompt;
   resultPrompt.open = false;
   resultPromptText.textContent = example.prompt || "";
+  resultCompare.hidden = !example.views;
+  resultStage.toggleAttribute("data-caption-photo", Boolean(example.captions));
+  if (example.captions) showCaptions(example);
 
-  if (!example.views) {
-    showCaptions(example);
-    return;
-  }
+  const overviewSplit = example.views?.panorama?.split ?? 50;
+  const camera = example.camera ?? [
+    example.key === "demo-stitching" ? -112 : (overviewSplit / 100 - 0.5) * 360,
+    12,
+  ];
+  resultPanorama?.setHome(...camera);
+  const preview = Boolean(example.sphereSweep && comparisonEnabled);
+  const desiredView = preview ? "sphere" : resultView.value || (resultPanorama ? "sphere" : "detail");
+  const viewChoices = resultPanorama?.available ? [["sphere", "Sphere"], ["inside", "Inside"]] : [];
+  viewChoices.push(["erp", "Flat ERP"]);
+  if (example.views?.detail) viewChoices.push(["detail", "Detail"]);
+  resultView.replaceChildren(...viewChoices.map(([key, title]) => new Option(title, key)));
+  if (viewChoices.some(([key]) => key === desiredView)) resultView.value = desiredView;
 
-  const noteLabel = example.look ? "Look for" : example.prompt ? "Prompt" : "";
-  resultNoteLabel.hidden = !noteLabel;
-  resultNoteLabel.textContent = noteLabel;
-  resultNote.textContent = example.look || (example.prompt ? `“${example.prompt}”` : example.description);
+  let leftLayer;
+  let rightLayer;
+  function updateView(restart = false) {
+    const mode = resultView.value;
+    const spherical = mode === "inside" || mode === "sphere";
+    const view = example.views?.[mode === "detail" ? "detail" : "panorama"];
+    const comparing = comparisonEnabled && Boolean(view);
+    const animation = comparing ? "comparison" : mode === "sphere" ? "rotation" : null;
+    const outline = comparing ? view.outline : undefined;
+    resultCompare.setAttribute("aria-pressed", String(comparing));
+    resultOptions.replaceChildren();
+    resultOptions.hidden = !comparing;
+    resultGuide.hidden = !spherical && !comparing;
+    resultComparisonHint.textContent = [spherical && "Drag to rotate", comparing && "Slide the divider to compare"].filter(Boolean).join(" · ");
+    maskKey.hidden = !outline;
+    maskKey.dataset.maskKind = example.title === "Outpainting" ? "observed" : "missing";
+    resultStage.toggleAttribute("data-flat-erp", mode !== "detail");
 
-  const [firstView] = Object.keys(example.views);
-  let view = example.views[firstView];
-  const leftControl = Object.keys(view.left).length > 1 ? selectControl("Left layer", view.left) : null;
-  const rightControl = Object.keys(view.right).length > 1 ? selectControl("Right layer", view.right) : null;
-  if (leftControl && view.initialLeft) leftControl.select.value = view.initialLeft;
-  if (rightControl) rightControl.select.value = view.initialRight;
-
-  function updateLayers(split) {
-    const left = leftControl?.select.value ?? Object.keys(view.left)[0];
-    const right = rightControl?.select.value ?? Object.keys(view.right)[0];
-    const prefix = view.prefix || "";
-    maskKey.hidden = !view.outline;
-    maskKey.dataset.maskKind = example.key.startsWith("outpainting") ? "observed" : "missing";
-    resultWipe.show(
-      { file: prefix + left, label: view.left[left], alt: `${view.left[left]} for ${example.title.toLowerCase()}` },
-      { file: prefix + right, label: view.right[right], alt: `${view.right[right]} for ${example.title.toLowerCase()}` },
-      { split, outline: view.outline },
-    );
-  }
-
-  if (example.views.detail) {
-    const views = createElement("div", "segmented view-modes");
-    views.setAttribute("role", "group");
-    views.setAttribute("aria-label", "Image view");
-    for (const [key, label] of [["detail", "Detail"], ["panorama", "Full panorama"]]) {
-      const button = createElement("button", "", label);
-      button.type = "button";
-      button.dataset.view = key;
-      button.setAttribute("aria-pressed", String(firstView === key));
-      button.addEventListener("click", () => {
-        if (example.views[key] === view) return;
-        view = example.views[key];
-        updateSelection(views, button);
-        updateLayers(view.split);
-      });
-      views.append(button);
+    if (!view) {
+      const photo = { file: example.captionPhoto, label: "Input panorama", alt: `Input panorama for ${example.name.toLowerCase()}` };
+      resultWipe.show(photo);
+      resultPanorama?.show(mode, photo.file);
+      resultPlayback.select(animation);
+      return;
     }
-    resultOptions.append(views);
+
+    const leftOptions = Object.fromEntries(Object.entries(view.left).filter(([key]) => !spherical || key !== "fisheye"));
+    leftLayer = Object.hasOwn(leftOptions, leftLayer) ? leftLayer : view.initialLeft || Object.keys(leftOptions)[0];
+    rightLayer = Object.hasOwn(view.right, rightLayer) ? rightLayer : view.initialRight || Object.keys(view.right)[0];
+
+    function renderLayers(split) {
+      const photo = (key, label) => ({ file: (view.prefix || "") + key, label, alt: `${label} for ${example.name.toLowerCase()}` });
+      const output = photo(rightLayer, view.right[rightLayer]);
+      const left = comparing ? photo(leftLayer, view.left[leftLayer]) : output;
+      const right = comparing ? output : null;
+      resultWipe.show(left, right, { split, outline, resetSplit: split !== undefined });
+      resultPanorama?.show(mode, left.file, right?.file, outline);
+    }
+
+    if (comparing) {
+      for (const [name, options, active, setLayer] of [
+        ["Left layer", leftOptions, leftLayer, (value) => { leftLayer = value; }],
+        ["Right layer", view.right, rightLayer, (value) => { rightLayer = value; }],
+      ]) {
+        const { label, select } = selectControl(name, options);
+        select.value = active;
+        select.disabled = select.options.length === 1;
+        select.addEventListener("change", () => {
+          setLayer(select.value);
+          renderLayers();
+        });
+        resultOptions.append(label);
+      }
+    }
+    renderLayers(spherical ? 50 : view.split);
+    resultPlayback.select(animation, mode === "sphere" ? example.sphereSweep : undefined, restart);
   }
 
-  for (const control of [leftControl, rightControl].filter(Boolean)) {
-    control.select.addEventListener("change", () => updateLayers());
-    resultOptions.append(control.label);
-  }
-
-  updateLayers(view.split);
+  resultView.onchange = () => updateView();
+  resultCompare.onclick = () => {
+    comparisonEnabled = !comparisonEnabled;
+    updateView();
+  };
+  updateView(preview);
 }
 
 function studyCase(task, data) {
-  const example = { ...data, title: task.title, thumb: `${data.key}-thumb` };
+  const example = { ...data, title: task.title };
   if (!data.layers) return example;
   const view = (scale, split) => {
     const prefix = `${data.key}-${scale}-`;
@@ -330,68 +446,47 @@ function studyCase(task, data) {
   return example;
 }
 
-function showCases(task) {
-  const examples = additionalCases[task.key].map((data) => studyCase(task, data));
-  if (task.thumb) examples.push({ ...task, key: `demo-${task.key}` });
-  resultCases.replaceChildren(...examples.map((example, index) => {
-    const button = createElement("button", "result-case");
-    button.type = "button";
-    button.dataset.case = example.key;
-    button.setAttribute("aria-pressed", String(index === 0));
-    button.setAttribute("aria-controls", "result-name");
-    const thumbnail = createImage(resultPath(example.thumb), "");
-    thumbnail.loading = "lazy";
-    button.append(thumbnail, createElement("span", "", example.name));
-    button.addEventListener("click", () => {
-      if (button.getAttribute("aria-pressed") === "true") return;
-      updateSelection(resultCases, button);
-      showResult(example);
-    });
-    return button;
-  }));
-  showResult(examples[0]);
+function showCases(taskKey, caseKey) {
+  const task = tasksByKey.get(taskKey);
+  resultTask.value = taskKey;
+  currentExamples = additionalCases[taskKey].map((data) => studyCase(task, data));
+  if (task.views) currentExamples.push({ ...task, key: `demo-${taskKey}` });
+  resultExample.replaceChildren(...currentExamples.map(({ name, key }) => new Option(name, key)));
+  if (currentExamples.some(({ key }) => key === caseKey)) resultExample.value = caseKey;
+  showResult(currentExamples[resultExample.selectedIndex]);
 }
 
-const categoryButtons = Array.from(document.querySelectorAll("#result-menu [data-group]"));
-for (const category of categoryButtons) {
-  const taskList = document.getElementById(category.getAttribute("aria-controls"));
-  const tasks = results[category.dataset.group];
-  let activeTask = tasks[0];
-  const buttons = tasks.map((task, index) => {
-    const button = createElement("button", "result-task", task.title);
-    button.type = "button";
-    button.dataset.task = task.key;
-    button.setAttribute("aria-pressed", String(index === 0));
-    button.setAttribute("aria-controls", "result-name");
-    button.addEventListener("click", () => {
-      if (button.getAttribute("aria-pressed") === "true") return;
-      activeTask = task;
-      updateSelection(taskList, button);
-      showCases(task);
-    });
-    return button;
-  });
-  taskList.append(...buttons);
-  category.addEventListener("click", () => {
-    if (category.getAttribute("aria-expanded") === "true") return;
-    for (const other of categoryButtons) {
-      const active = other === category;
-      other.setAttribute("aria-expanded", String(active));
-      document.getElementById(other.getAttribute("aria-controls")).hidden = !active;
-    }
-    resultBody.dataset.activeGroup = category.dataset.group;
-    showCases(activeTask);
-  });
+for (const [category, tasks] of Object.entries(results)) {
+  const group = document.createElement("optgroup");
+  group.label = category[0].toUpperCase() + category.slice(1);
+  for (const task of tasks) {
+    tasksByKey.set(task.key, task);
+    group.append(new Option(task.title, task.key));
+  }
+  resultTask.append(group);
 }
-showCases(results.photography[0]);
+resultTask.addEventListener("change", () => showCases(resultTask.value));
+resultExample.addEventListener("change", () => showResult(currentExamples[resultExample.selectedIndex]));
+const resultDivider = resultStage.querySelector(".wipe-range");
+for (const event of ["focus", "pointerdown", "input"]) {
+  resultDivider.addEventListener(event, resultPlayback.pause);
+}
+const resultLinks = [...document.querySelectorAll("[data-result-task]")];
+function showLinkedCase(link) {
+  comparisonEnabled = true;
+  const { resultTask, resultCase } = link.dataset;
+  showCases(resultTask, resultCase);
+}
 
-for (const link of document.querySelectorAll("[data-result-task]")) {
+const linkedCase = resultLinks.find((link) => link.dataset.resultCase === pageOptions.get("case"));
+if (linkedCase) showLinkedCase(linkedCase);
+else showCases("stitching", resultPanorama ? "demo-stitching" : undefined);
+document.querySelector("#result-controls").hidden = false;
+
+for (const link of resultLinks) {
   link.addEventListener("click", (event) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const { activeGroup, resultTask, resultCase } = link.dataset;
-    categoryButtons.find((button) => button.dataset.group === activeGroup).click();
-    document.querySelector(`[data-task="${resultTask}"]`).click();
-    resultCases.querySelector(`[data-case="${resultCase}"]`).click();
+    showLinkedCase(link);
   });
 }
 
@@ -417,10 +512,13 @@ const linkedSections = sectionLinks.map((link) => ({
   section: document.querySelector(link.hash),
 }));
 let navFrame;
+let currentSection = sectionLinks[0];
 
 function updateCurrentSection() {
   navFrame = undefined;
-  document.body.toggleAttribute("data-hero-nav", overviewSection.getBoundingClientRect().bottom > 110);
+  const heroEdge = overviewSection.getBoundingClientRect().bottom;
+  const threshold = document.body.hasAttribute("data-hero-nav") ? 86 : 128;
+  document.body.toggleAttribute("data-hero-nav", heroEdge > threshold);
   const guide = Math.min(140, innerHeight * .24);
   let current = linkedSections[0].link;
   let nearest = -Infinity;
@@ -434,9 +532,10 @@ function updateCurrentSection() {
   if (scrollY > 0 && Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight - 2) {
     current = linkedSections.at(-1).link;
   }
-  for (const link of sectionLinks) {
-    if (link === current) link.setAttribute("aria-current", "location");
-    else link.removeAttribute("aria-current");
+  if (current !== currentSection) {
+    currentSection.removeAttribute("aria-current");
+    current.setAttribute("aria-current", "location");
+    currentSection = current;
   }
 }
 
@@ -463,5 +562,24 @@ document.querySelectorAll("[data-figure]").forEach((link) => {
     figure.append(createImage(link.href, alt));
     openDetail(title, [fullSize, figure]);
   });
+});
+
+const citationCopy = document.querySelector("#citation-copy");
+const citationSource = document.querySelector("#citation-source");
+const citationStatus = document.querySelector("#citation-status");
+citationCopy.hidden = false;
+citationCopy.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(citationSource.textContent.trim());
+    citationStatus.textContent = "BibTeX copied.";
+  } catch {
+    const range = document.createRange();
+    range.selectNodeContents(citationSource);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    citationStatus.textContent = "BibTeX selected. Press Ctrl+C or ⌘C to copy.";
+  }
+  citationStatus.hidden = false;
 });
 

@@ -78,6 +78,8 @@ const additionalCases = {
     {
       "key": "depth-004432",
       "name": "Plant silhouette",
+      "camera": [-51, -18],
+      "sphereSweep": [2, 99],
       "layers": {
         "input": "Input panorama",
         "gt": "Ground truth",

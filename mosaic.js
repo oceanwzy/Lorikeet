@@ -1,4 +1,5 @@
 (() => {
+  if (document.documentElement.dataset.panorama === "overview") return;
   const hero = document.querySelector(".hero");
   const media = hero.querySelector(".hero-media");
   const canvas = hero.querySelector(".hero-mosaic");
@@ -8,8 +9,8 @@
   const panorama = hero.querySelector(".hero-panorama");
   const trails = hero.querySelector(".mosaic-trails");
   const trailContext = trails.getContext("2d");
-  const hoverLabel = hero.querySelector(".mosaic-hover");
   const sceneCaption = sceneExamples.perception.find(({ id }) => id === "understanding").quote;
+  const editingPrompts = Object.fromEntries(sceneExamples.editing.filter(({ prompt }) => prompt).map(({ id, prompt }) => [id, prompt]));
   const captionFont = '"DM Sans", Arial, sans-serif';
   const precisePointer = matchMedia("(hover: hover) and (pointer: fine)");
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -31,6 +32,7 @@
   };
   const images = { rgb: panorama };
   const textures = {};
+  const gradients = new Map();
   const columns = 24;
   const rows = 12;
   const detailColumns = 3;
@@ -44,22 +46,6 @@
   const flipTime = 1450;
   const tailTime = 730;
   const waveLayers = ["stitched", "depth", "sr", "inpainting", "normals", "outpainting", "instances", "addition", "erasure", "understanding"];
-  const taskNames = {
-    rgb: "RGB panorama",
-    stitched: "Stitching",
-    lowres: "Low-resolution input",
-    sr: "Super-resolution",
-    inpainting: "Inpainting",
-    inpaintingInput: "Masked input",
-    outpainting: "Outpainting",
-    outpaintingInput: "Partial input",
-    understanding: "Scene understanding",
-    normals: "Surface normals",
-    depth: "Depth estimation",
-    instances: "Instance segmentation",
-    addition: "Object addition",
-    erasure: "Object erasure",
-  };
   // The 24 × 12 map follows the room: windows, lamp, curved wall, chairs, floor and cabinet.
   const layout = [
     "RRRRRRRR SSSSSSS NNNNNNNNN",
@@ -81,6 +67,7 @@
     outpaintingMask: ["outpainting", "outpaintingInput"],
   };
   const highlight = getComputedStyle(hero).getPropertyValue("--accent-light-rgb").trim();
+  const accentShade = Array.from({ length: 33 }, (_, level) => `rgb(${highlight} / ${.92 * level / 32})`);
   let visible = true;
   let ready = false;
   let frame = 0;
@@ -228,6 +215,7 @@
 
   function buildTiles() {
     const { fold, sweep } = patterns[pattern];
+    gradients.clear();
     // Each comparison face occupies whole tiles in the existing grid.
     const panels = srDetails.flatMap((detail) => ["lowres", "sr"].map((side, index) => {
       const column = detail.column + index * detailColumns;
@@ -246,9 +234,10 @@
       const h = Math.round((y + 1) * height / rows) - top;
       const panel = panels.find(({ column, detail }) => x >= column && x < column + detailColumns &&
         y >= detail.row && y < detail.row + detailRows);
+      const movement = fold(x, y, sweep, region);
       return {
-        x: left, y: top, w, h, row: y, column: x, region, ...fold(x, y, sweep, region),
-        panel, face: null, progress: null, lit: false,
+        x: left, y: top, w, h, row: y, column: x, region, ...movement,
+        panel, sheen: flipSheen(w, h, movement.vertical), face: null, progress: null, lit: false,
       };
     }));
     const delays = tiles.map((tile) => tile.delay);
@@ -312,6 +301,24 @@
     context.fillRect(x, y, edge, h);
   }
 
+  function flipSheen(w, h, vertical) {
+    const key = `${w}:${h}:${vertical}`;
+    if (!gradients.has(key)) {
+      const surface = document.createElement("canvas");
+      surface.width = w;
+      surface.height = h;
+      const paint = surface.getContext("2d");
+      const sheen = paint.createLinearGradient(0, 0, vertical ? w * .3 : w, vertical ? h : h * .3);
+      sheen.addColorStop(0, `rgb(${highlight} / .81)`);
+      sheen.addColorStop(.52, "#eaffff00");
+      sheen.addColorStop(1, "rgb(12 30 49 / .42)");
+      paint.fillStyle = sheen;
+      paint.fillRect(0, 0, w, h);
+      gradients.set(key, surface);
+    }
+    return gradients.get(key);
+  }
+
   function paintFlip(tile, from, to, progress, vertical, direction, lighting) {
     const { x, y, w, h } = tile;
     const eased = .5 - Math.cos(progress * Math.PI) / 2;
@@ -332,8 +339,10 @@
     tileImage(tile, showingInput ? input : toBackground);
     context.globalAlpha = 1;
     const shadow = crest * lighting;
-    context.fillStyle = `rgb(10 19 35 / ${.36 * shadow})`;
+    context.globalAlpha = .36 * shadow;
+    context.fillStyle = "#0a1323";
     context.fillRect(x, y, w, h);
+    context.globalAlpha = 1;
     tileEdges(tile);
 
     const centerX = x + w / 2;
@@ -354,14 +363,10 @@
       context.globalAlpha = 1;
     }
 
-    const sheen = vertical ? context.createLinearGradient(x, y, x + w * .3, y + h)
-      : context.createLinearGradient(x, y, x + w, y + h * .3);
-    sheen.addColorStop(0, `rgb(${highlight} / ${.81 * shadow})`);
-    sheen.addColorStop(.52, "#eaffff00");
-    sheen.addColorStop(1, `rgb(12 30 49 / ${.42 * shadow})`);
-    context.fillStyle = sheen;
-    context.fillRect(x, y, w, h);
-    context.fillStyle = `rgb(${highlight} / ${.92 * shadow})`;
+    context.globalAlpha = shadow;
+    context.drawImage(tile.sheen, x, y);
+    context.globalAlpha = 1;
+    context.fillStyle = accentShade[Math.round(shadow * 32)];
     if (vertical) context.fillRect(x, y, w, Math.min(h, 1.8 / compression));
     else context.fillRect(x, y, Math.min(w, 1.8 / compression), h);
     context.restore();
@@ -418,9 +423,9 @@
   }
 
   function paintTrails(time) {
-    if (!trailContext) return;
+    if (!trailContext || pattern !== "relay") return;
     trailContext.clearRect(0, 0, width, height);
-    if (pattern !== "relay" || motion.matches) return;
+    if (motion.matches) return;
 
     const scale = Math.min(width / columns, height / rows);
     const oldest = Math.ceil((time - routeTime - tailTime) / waveInterval);
@@ -453,7 +458,7 @@
 
   function buildTextures(compact, pixelRatio) {
     for (const detail of srDetails) {
-      for (const [layer, label] of [["lowres", "LR"], ["sr", "SR"]]) {
+      for (const layer of ["lowres", "sr"]) {
         const texture = detail[layer] ?? document.createElement("canvas");
         texture.width = Math.max(1, Math.round(width * detailColumns / columns));
         texture.height = Math.max(1, Math.round(height * detailRows / rows));
@@ -461,8 +466,6 @@
         surface.drawImage(images[layer], ...detail.crop, 0, 0, texture.width, texture.height);
         const lowres = layer === "lowres";
         const edge = Math.max(1.15 * pixelRatio, texture.width * .019);
-        const inset = Math.max(3 * pixelRatio, texture.width * .06);
-        const fontSize = Math.max(9 * pixelRatio, texture.width * .088);
         surface.lineWidth = edge * 3;
         surface.strokeStyle = "#152827";
         surface.strokeRect(edge, edge, texture.width - 2 * edge, texture.height - 2 * edge);
@@ -471,13 +474,6 @@
         surface.setLineDash(lowres ? [3 * pixelRatio, 2 * pixelRatio] : []);
         surface.strokeRect(edge, edge, texture.width - 2 * edge, texture.height - 2 * edge);
         surface.setLineDash([]);
-        surface.textBaseline = "top";
-        surface.font = `650 ${fontSize}px "DM Sans", sans-serif`;
-        const badgeWidth = surface.measureText(label).width + inset;
-        surface.fillStyle = "#12232ded";
-        surface.fillRect(edge + 1, edge + 1, badgeWidth, fontSize * 1.3);
-        surface.fillStyle = lowres ? "#ffd296" : "#eafdf7";
-        surface.fillText(label, edge + 1 + inset / 2, edge + 1 + fontSize * .1);
         detail[layer] = texture;
       }
     }
@@ -498,21 +494,26 @@
       }
     }
 
-    const texture = textures.understanding ?? document.createElement("canvas");
+    drawTileText("understanding", panorama, sceneCaption, compact, pixelRatio);
+    for (const [layer, prompt] of Object.entries(editingPrompts)) {
+      drawTileText(layer, images[layer], prompt, compact, pixelRatio);
+    }
+  }
+
+  function drawTileText(layer, image, caption, compact, pixelRatio) {
+    const texture = textures[layer] ?? document.createElement("canvas");
     texture.width = width;
     texture.height = height;
     const surface = texture.getContext("2d");
-    surface.drawImage(panorama, 0, 0, width, height);
-    // Put the whole-image caption on the tile faces, along the bottom of the panorama.
+    surface.drawImage(image, 0, 0, width, height);
     const inset = Math.round(width * (compact ? 1 : 3) / columns);
     const bottom = Math.round(height * (compact ? 12 : 11) / rows);
     const bandWidth = width - 2 * inset;
     const padding = Math.round(Math.max(9 * pixelRatio, .015 * width));
     const fontSize = Math.round(Math.max(14 * pixelRatio, .015 * width));
-    const labelSize = Math.round(Math.max(9 * pixelRatio, .008 * width));
     const lineHeight = Math.round(fontSize * 1.24);
     const lines = [];
-    const words = `“${sceneCaption}”`.split(" ");
+    const words = caption.split(" ");
     let line = "";
     const bodyFont = `600 ${fontSize}px ${captionFont}`;
     surface.font = bodyFont;
@@ -532,36 +533,18 @@
       while (split < words.length - 1 && surface.measureText(words.slice(0, split).join(" ")).width < midpoint - fontSize) split++;
       lines.splice(0, 2, words.slice(0, split).join(" "), words.slice(split).join(" "));
     }
-    const textHeight = labelSize * 1.6 + lines.length * lineHeight;
+    const textHeight = lines.length * lineHeight;
     const tileHeight = height / rows;
     const captionRows = Math.max(compact ? 4 : 2, Math.ceil((textHeight + 9 * pixelRatio) / tileHeight));
     const top = Math.max(0, Math.round(bottom - captionRows * tileHeight));
     const textTop = Math.round(top + (bottom - top - textHeight) / 2);
-    const bodyTop = Math.round(textTop + labelSize * 1.6);
     surface.textBaseline = "top";
-    surface.fillStyle = `rgb(${highlight})`;
-    surface.font = `600 ${labelSize}px ${captionFont}`;
-    surface.fillText("Panorama caption", inset + padding, textTop);
     surface.fillStyle = "#fff";
     surface.font = bodyFont;
     for (const [index, text] of lines.entries()) {
-      surface.fillText(text, inset + padding, bodyTop + index * lineHeight);
+      surface.fillText(text, inset + padding, textTop + index * lineHeight);
     }
-    textures.understanding = texture;
-  }
-
-  function updateOverlays() {
-    const showLabel = Boolean(hover?.active);
-    hoverLabel.toggleAttribute("data-visible", showLabel);
-    if (showLabel) {
-      const tile = tiles[Math.floor(hover.y) * columns + Math.floor(hover.x)];
-      const layer = tile?.face ?? "rgb";
-      const label = layer === "sr" && tile.panel?.side === "lowres"
-        ? taskNames.lowres : taskNames[layer];
-      if (hoverLabel.textContent !== label) {
-        hoverLabel.textContent = label;
-      }
-    }
+    textures[layer] = texture;
   }
 
   function paint(time) {
@@ -592,7 +575,6 @@
     }
 
     paintTrails(waveTime);
-    updateOverlays();
     if (hover && !hover.active && !hoverSettling) hover = null;
     if (running || hoverSettling) queueFrame();
   }
@@ -604,12 +586,16 @@
   function resize() {
     const bounds = media.getBoundingClientRect();
     if (!ready || !bounds.width || !bounds.height) return;
-    const scale = Math.min(devicePixelRatio || 1, 1.5, 1800 / bounds.width);
+    const scale = Math.min(1, 1280 / bounds.width);
     const newWidth = Math.round(bounds.width * scale);
     const newHeight = Math.round(bounds.height * scale);
     if (width === newWidth && height === newHeight) return;
-    width = canvas.width = trails.width = newWidth;
-    height = canvas.height = trails.height = newHeight;
+    width = canvas.width = newWidth;
+    height = canvas.height = newHeight;
+    if (pattern === "relay") {
+      trails.width = width;
+      trails.height = height;
+    }
     buildTextures(bounds.width <= 820, scale);
     buildTiles();
     queueFrame();
@@ -640,10 +626,6 @@
       return;
     }
     hover = { x: x * columns, y: y * rows, amount: hover?.amount ?? 0, active: true };
-    hoverLabel.style.left = `${x * 100}%`;
-    hoverLabel.style.top = `${y * 100}%`;
-    hoverLabel.toggleAttribute("data-left", x > .72);
-    hoverLabel.toggleAttribute("data-above", y > .78);
     queueFrame();
   }, { passive: true });
   hero.addEventListener("pointerleave", clearHover);

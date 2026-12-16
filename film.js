@@ -42,6 +42,12 @@ const chapters = tasks.map(([start, title], index) => {
   return slot;
 });
 
+function chapterFromPointer(clientX) {
+  const bounds = filmPlayer.getBoundingClientRect();
+  const x = (clientX - bounds.left) / bounds.width * frameWidth;
+  return chapters.find((slot) => x < slot.x + slot.width + chapterGap / 2) ?? chapters.at(-1);
+}
+
 function showChapterTip(slot) {
   filmChapterTip.textContent = slot.title;
   filmChapterTip.style.setProperty("--tip-x", `${(slot.x + slot.width / 2) / frameWidth * 100}%`);
@@ -59,8 +65,8 @@ const chapterButtons = chapters.map((slot) => {
   button.className = "film-chapter";
   button.dataset.time = String(slot.start);
   button.setAttribute("aria-label", `Jump to ${slot.title}`);
-  button.style.left = `${slot.x / frameWidth * 100}%`;
-  button.style.width = `${slot.width / frameWidth * 100}%`;
+  button.style.left = `${(slot.x - chapterGap / 2) / frameWidth * 100}%`;
+  button.style.width = `${(slot.width + chapterGap) / frameWidth * 100}%`;
   button.addEventListener("pointerenter", () => showChapterTip(slot));
   button.addEventListener("pointerleave", hideChapterTip);
   button.addEventListener("focus", () => showChapterTip(slot));
@@ -70,12 +76,13 @@ const chapterButtons = chapters.map((slot) => {
 });
 
 let pendingDrag;
-let suppressClick = false;
+let pendingSeek;
+let seekFrame;
 
 function syncChapters() {
   const time = film.currentTime;
   const isVisible = time >= firstTask && time < railFadeEnd;
-  filmChapters.hidden = !isVisible && !pendingDrag?.moved;
+  filmChapters.hidden = !isVisible && !pendingDrag;
   if (filmChapters.hidden) hideChapterTip();
   chapters.forEach(({ start, end }, index) => {
     if (time >= start && time < end) chapterButtons[index].setAttribute("aria-current", "step");
@@ -84,21 +91,33 @@ function syncChapters() {
 }
 
 function seekFilm(time) {
-  film.preload = "metadata";
-  film.currentTime = Math.max(0, Math.min(film.duration || filmDuration, time));
+  const target = Math.max(0, Math.min(Number.isFinite(film.duration) ? film.duration : filmDuration, time));
+  if (film.readyState < HTMLMediaElement.HAVE_METADATA) {
+    pendingSeek = target;
+    return;
+  }
+  film.currentTime = target;
   syncChapters();
 }
+film.addEventListener("loadedmetadata", () => {
+  if (pendingSeek === undefined) return;
+  const target = pendingSeek;
+  pendingSeek = undefined;
+  seekFilm(target);
+});
 
 function timeFromPointer(clientX) {
   const bounds = filmPlayer.getBoundingClientRect();
   const x = (clientX - bounds.left) / bounds.width * frameWidth;
-  const slot = chapters.find(({ x: startX, width }) => x < startX + width + chapterGap) ?? chapters[chapters.length - 1];
+  const slot = chapterFromPointer(clientX);
   const fraction = Math.max(0, Math.min(1, (x - slot.x) / slot.width));
   return slot.start + fraction * (slot.end - slot.start);
 }
 
 filmChapters.addEventListener("pointerdown", (event) => {
   if (!event.isPrimary || event.button !== 0) return;
+  event.preventDefault();
+  filmChapters.setPointerCapture(event.pointerId);
   pendingDrag = { id: event.pointerId, x: event.clientX, moved: false };
 });
 filmChapters.addEventListener("pointermove", (event) => {
@@ -106,37 +125,47 @@ filmChapters.addEventListener("pointermove", (event) => {
   if (!pendingDrag.moved && Math.abs(event.clientX - pendingDrag.x) < 5) return;
   if (!pendingDrag.moved) {
     pendingDrag.moved = true;
-    filmChapters.setPointerCapture(event.pointerId);
     hideChapterTip();
   }
-  seekFilm(timeFromPointer(event.clientX));
+  pendingDrag.x = event.clientX;
+  if (seekFrame === undefined) {
+    seekFrame = requestAnimationFrame(() => {
+      seekFrame = undefined;
+      if (pendingDrag) seekFilm(timeFromPointer(pendingDrag.x));
+    });
+  }
 });
 function finishFilmDrag(event) {
   if (pendingDrag?.id !== event.pointerId) return;
-  suppressClick = pendingDrag.moved;
+  const drag = pendingDrag;
   pendingDrag = undefined;
+  cancelAnimationFrame(seekFrame);
+  seekFrame = undefined;
+  if (event.type === "pointerup") {
+    if (drag.moved) seekFilm(timeFromPointer(event.clientX));
+    else jumpToChapter(chapterFromPointer(event.clientX).start);
+  }
   syncChapters();
-  if (suppressClick) setTimeout(() => { suppressClick = false; }, 0);
 }
 filmChapters.addEventListener("pointerup", finishFilmDrag);
 filmChapters.addEventListener("pointercancel", finishFilmDrag);
-filmChapters.addEventListener("pointerleave", () => {
-  if (!pendingDrag?.moved) pendingDrag = undefined;
-});
+filmChapters.addEventListener("lostpointercapture", finishFilmDrag);
 filmChapters.addEventListener("click", (event) => {
   const button = event.target.closest("[data-time]");
-  if (suppressClick || !button) return;
-  seekFilm(Number(button.dataset.time));
-  playFilm();
+  if (event.detail === 0 && button) jumpToChapter(Number(button.dataset.time));
 });
 
 function syncFilmToggle() {
   filmToggle.toggleAttribute("data-playing", !film.paused);
   filmToggle.setAttribute("aria-label", film.paused ? "Play film" : "Pause film");
 }
-function playFilm() {
-  if (film.ended) seekFilm(0);
+function playFilm({ restart = true } = {}) {
+  if (restart && film.ended && pendingSeek === undefined) seekFilm(0);
   film.play().catch(syncFilmToggle);
+}
+function jumpToChapter(start) {
+  seekFilm(start);
+  playFilm({ restart: false });
 }
 function toggleFilm() {
   if (film.paused) playFilm();

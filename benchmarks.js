@@ -3,7 +3,6 @@
   const benchmarks = [
     {
       name: "Stitching",
-      group: "photography",
       protocol: "4,424 test panoramas from rendered and real-world scenes. SSIM (overlap) measures the region shared by the two fisheye views.",
       columns: ["PSNR ↑", "SSIM ↑", "WS-SSIM ↑", "SSIM (overlap) ↑"],
       rows: [
@@ -14,7 +13,6 @@
     },
     {
       name: "Super-resolution",
-      group: "photography",
       protocol: "4,424 test panoramas. OSRLLDM was retrained and OmniSSR was evaluated zero-shot. DF denotes dual-fisheye input.",
       columns: ["WS-PSNR ↑", "WS-SSIM ↑", "FID ↓", "LPIPS ↓", "DISTS ↓"],
       rows: [
@@ -26,7 +24,6 @@
     },
     {
       name: "Depth",
-      group: "perception",
       protocol: "811 held-out PanoInfinigen panoramas. All methods use per-image median scale alignment over 0.1–50 m. Ensembles combine three samples.",
       columns: ["AbsRel ↓", "RMSE ↓", "δ₁ ↑", "δ₂ ↑", "δ₃ ↑"],
       rows: [
@@ -42,7 +39,6 @@
     },
     {
       name: "Surface normals",
-      group: "perception",
       protocol: "811 held-out PanoInfinigen panoramas. Threshold columns report the fraction of pixels within each angular error threshold.",
       columns: ["Mean error (°) ↓", "<11.25° ↑", "<22.5° ↑", "<30° ↑"],
       rows: [
@@ -54,7 +50,6 @@
     },
     {
       name: "Instances",
-      group: "perception",
       protocol: "1,530 street-view panoramas. Scores are averaged over images, except for point-sampled mIoU, which is averaged over instances.",
       columns: ["mIoU (pt) ↑", "mBO ↑", "mBO (seam) ↑", "mBO (wrap) ↑", "mBO (polar) ↑", "P@0.5 ↑", "R@0.5 ↑", "RQ ↑", "SQ ↑", "PQ ↑"],
       rows: [
@@ -67,7 +62,6 @@
     },
     {
       name: "Understanding",
-      group: "perception",
       protocol: "350 panoramas evaluated across six orientations. C measures caption consistency and R@1 measures retrieval accuracy.",
       columns: ["Consistency (C) ↑", "R@1 (%) ↑"],
       rows: [
@@ -80,7 +74,6 @@
     },
     {
       name: "Inpainting",
-      group: "editing",
       protocol: "3,376 test panoramas from rendered and real-world scenes. The metrics distinguish the full image, missing region, and known region.",
       columns: ["PSNR (full) ↑", "SSIM (full) ↑", "LPIPS (full) ↓", "PSNR (missing) ↑", "SSIM (missing) ↑", "LPIPS (missing) ↓", "PSNR (known) ↑", "SSIM (known) ↑"],
       rows: [
@@ -92,7 +85,6 @@
     },
     {
       name: "Outpainting",
-      group: "editing",
       protocol: "3,376 test panoramas from rendered and real-world scenes. The metrics distinguish the full image, missing region, and known region.",
       columns: ["PSNR (full) ↑", "SSIM (full) ↑", "LPIPS (full) ↓", "PSNR (missing) ↑", "SSIM (missing) ↑", "LPIPS (missing) ↓", "PSNR (known) ↑", "SSIM (known) ↑"],
       rows: [
@@ -104,13 +96,12 @@
     },
   ];
 
-  const card = document.querySelector("#benchmark-card");
   const taskPicker = document.querySelector("#benchmark-tasks");
   const protocol = document.querySelector("#benchmark-protocol");
   const table = document.querySelector("#benchmark-table");
 
-  function showBenchmark(benchmark, button) {
-    const { name, group, columns, rows } = benchmark;
+  function renderBenchmark(benchmark, button) {
+    const { name, columns, rows } = benchmark;
     const scores = rows.map(([, row]) => row.split(" "));
     const bestScores = columns.map((column, index) => {
       const values = scores.map((row) => Number(row[index]));
@@ -118,7 +109,6 @@
     });
 
     updateSelection(taskPicker, button);
-    card.dataset.activeGroup = group;
     protocol.textContent = benchmark.protocol;
     table.replaceChildren();
     table.createCaption().textContent = `${name} benchmark results`;
@@ -148,9 +138,9 @@
     const button = createElement("button", "", benchmark.name);
     button.type = "button";
     button.setAttribute("aria-controls", table.id);
-    button.addEventListener("click", () => showBenchmark(benchmark, button));
+    button.addEventListener("click", () => renderBenchmark(benchmark, button));
     return button;
   });
   taskPicker.append(...buttons);
-  showBenchmark(benchmarks[0], buttons[0]);
+  renderBenchmark(benchmarks[0], buttons[0]);
 })();
