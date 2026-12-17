@@ -201,8 +201,8 @@ function pauseTour() {
   setTourStatus("paused");
 }
 
-function scheduleStep(index, dissolve) {
-  const request = { index, dissolve, ready: false };
+function scheduleStep(index) {
+  const request = { index, ready: false };
   pendingStep = request;
   prepareTourStep(tourSteps[index].example).then(() => {
     if (pendingStep !== request) return;
@@ -211,22 +211,17 @@ function scheduleStep(index, dissolve) {
   });
 }
 
-function beginStep({ index, dissolve }) {
+function beginStep({ index }) {
   const { example } = tourSteps[index];
-  const from = sceneWipe.getSplit();
-  const to = from > 50 ? 0 : 100;
-  const fade = dissolve && !reducedMotion.matches;
-  const sweep = example.output && !reducedMotion.matches
-    ? Math.max(370, sweepDuration * Math.abs(to - from) / 100)
-    : 0;
+  const reduced = reducedMotion.matches;
+  const fade = !reduced && (index !== selectedIndex || (example.output && sceneWipe.getSplit() !== 0));
+  const sweep = example.output && !reduced ? sweepDuration : 0;
   const lead = fade ? dissolveDuration + 160 : 0;
-  if (dissolve || !sweep) sceneStage.style.setProperty("--divider-opacity", "0");
+  sceneStage.style.setProperty("--divider-opacity", "0");
   if (fade) holdSceneFrame();
-  selectSceneExample(index, reducedMotion.matches && example.output ? 100 : from);
+  selectSceneExample(index, reduced && example.output ? 100 : 0);
   sceneFigure.style.setProperty("--tour-progress", "0%");
   step = {
-    from,
-    to,
     sweep,
     lead,
     duration: example.output ? lead + sweep + settleDuration : captionDuration,
@@ -262,7 +257,7 @@ function animateTour(now) {
     const movementTime = step.elapsed - step.lead;
     const t = Math.max(0, Math.min(1, movementTime / step.sweep));
     const eased = t ** 3 * (10 + t * (-15 + 6 * t));
-    const split = step.from + (step.to - step.from) * eased;
+    const split = 100 * eased;
     const distanceFromEdge = Math.min(split, 100 - split);
     const dividerOpacity = Math.max(0, Math.min(1, movementTime / 180, (distanceFromEdge - 1.5) / 3.5));
     sceneStage.style.setProperty("--divider-opacity", dividerOpacity);
@@ -274,7 +269,7 @@ function animateTour(now) {
     queueTour();
   } else if (--stepsRemaining > 0) {
     step = null;
-    scheduleStep((selectedIndex + 1) % tourSteps.length, true);
+    scheduleStep((selectedIndex + 1) % tourSteps.length);
   } else {
     step = null;
     stopClock();
@@ -285,7 +280,7 @@ function animateTour(now) {
 function startTour() {
   stepsRemaining = tourSteps.length;
   setTourStatus("playing");
-  scheduleStep(selectedIndex, false);
+  scheduleStep(selectedIndex);
 }
 
 function updateTourVisibility() {

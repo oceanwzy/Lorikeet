@@ -16,15 +16,15 @@
     document.documentElement.dataset.opening = pageOptions.get("opening") === "film" ? "film" : "scene";
     document.documentElement.dataset.panorama = pageOptions.get("panorama") === "overview" ? "overview" : "results";
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261217">
+  <link rel="stylesheet" href="styles.css?v=20261217-2">
   <script src="cases.js?v=20261216-3" defer></script>
   <script src="panorama.js?v=20261216-2" defer></script>
   <script src="site.js?v=20261216-2" defer></script>
-  <script src="scene.js" defer></script>
+  <script src="scene.js?v=20261217-3" defer></script>
   <script src="film.js" defer></script>
   <script src="benchmarks.js?v=20261216-5" defer></script>
   <script src="motion.js" defer></script>
-  <script src="mosaic.js" defer></script>
+  <script src="mosaic.js?v=20261217-4" defer></script>
   <script src="camera.js" defer></script>
 </head>
 <body data-hero-nav>
@@ -55,6 +55,7 @@
         <div class="hero-grid"></div>
         <div class="hero-light"></div>
         <canvas class="mosaic-trails"></canvas>
+        <div class="mosaic-hover"></div>
       </div>
       <div class="shell hero-inner">
         <div class="hero-wordmark">

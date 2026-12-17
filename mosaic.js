@@ -9,8 +9,8 @@
   const panorama = hero.querySelector(".hero-panorama");
   const trails = hero.querySelector(".mosaic-trails");
   const trailContext = trails.getContext("2d");
+  const hoverLabel = hero.querySelector(".mosaic-hover");
   const sceneCaption = sceneExamples.perception.find(({ id }) => id === "understanding").quote;
-  const editingPrompts = Object.fromEntries(sceneExamples.editing.filter(({ prompt }) => prompt).map(({ id, prompt }) => [id, prompt]));
   const captionFont = '"DM Sans", Arial, sans-serif';
   const precisePointer = matchMedia("(hover: hover) and (pointer: fine)");
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -28,7 +28,9 @@
     outpaintingInput: "outpainting-input",
     outpaintingMask: "outpainting-outline",
     addition: "scene-addition",
+    additionMask: "scene-addition-outline",
     erasure: "scene-erasure",
+    erasureMask: "scene-erasure-outline",
   };
   const images = { rgb: panorama };
   const textures = {};
@@ -46,6 +48,18 @@
   const flipTime = 1450;
   const tailTime = 730;
   const waveLayers = ["stitched", "depth", "sr", "inpainting", "normals", "outpainting", "instances", "addition", "erasure", "understanding"];
+  const taskNames = {
+    stitched: "Stitching",
+    depth: "Depth estimation",
+    sr: "Super-resolution",
+    inpainting: "Inpainting",
+    normals: "Surface normals",
+    outpainting: "Outpainting",
+    instances: "Instance segmentation",
+    addition: "Object addition",
+    erasure: "Object erasure",
+    understanding: "Scene understanding",
+  };
   // The 24 × 12 map follows the room: windows, lamp, curved wall, chairs, floor and cabinet.
   const layout = [
     "RRRRRRRR SSSSSSS NNNNNNNNN",
@@ -65,6 +79,8 @@
   const maskTextures = {
     inpaintingMask: ["inpainting", "inpaintingInput"],
     outpaintingMask: ["outpainting", "outpaintingInput"],
+    additionMask: ["addition"],
+    erasureMask: ["erasure"],
   };
   const highlight = getComputedStyle(hero).getPropertyValue("--accent-light-rgb").trim();
   const accentShade = Array.from({ length: 33 }, (_, level) => `rgb(${highlight} / ${.92 * level / 32})`);
@@ -495,9 +511,6 @@
     }
 
     drawTileText("understanding", panorama, sceneCaption, compact, pixelRatio);
-    for (const [layer, prompt] of Object.entries(editingPrompts)) {
-      drawTileText(layer, images[layer], prompt, compact, pixelRatio);
-    }
   }
 
   function drawTileText(layer, image, caption, compact, pixelRatio) {
@@ -550,21 +563,22 @@
   function paint(time) {
     frame = 0;
     if (!ready || !tiles.length) return;
+    const reducedMotion = motion.matches;
     const running = canPlay();
     if (running && lastFrame !== null) elapsed += time - lastFrame;
     lastFrame = running ? time : null;
 
     let hoverSettling = false;
     if (hover) {
-      const target = Number(hover.active);
-      hover.amount += (target - hover.amount) * .28;
+      const target = Number(hover.active && !reducedMotion);
+      hover.amount = reducedMotion ? 0 : hover.amount + (target - hover.amount) * .28;
       hoverSettling = Math.abs(target - hover.amount) > .012;
       if (!hoverSettling) hover.amount = target;
     }
 
     // Open on two waves already partway across the panorama.
     const waveTime = elapsed + waveInterval * .42;
-    if (motion.matches) {
+    if (reducedMotion) {
       const wave = Math.floor(elapsed / waveInterval);
       for (const tile of tiles) {
         const layer = waveLayer(wave - Number(tile.column >= columns / 2));
@@ -575,6 +589,13 @@
     }
 
     paintTrails(waveTime);
+    if (hoverLabel && hover?.active) {
+      const tile = tiles[Math.floor(hover.y) * columns + Math.floor(hover.x)];
+      const name = tile.face === "sr" && tile.panel?.side === "lowres"
+        ? "Low-resolution input" : taskNames[tile.face];
+      if (hoverLabel.textContent !== name) hoverLabel.textContent = name;
+      hoverLabel.toggleAttribute("data-visible", true);
+    }
     if (hover && !hover.active && !hoverSettling) hover = null;
     if (running || hoverSettling) queueFrame();
   }
@@ -611,30 +632,34 @@
   }
 
   function clearHover() {
-    if (!hover) return;
+    if (!hover?.active) return;
     hover.active = false;
+    hoverLabel?.removeAttribute("data-visible");
     queueFrame();
   }
 
   hero.addEventListener("pointermove", (event) => {
-    if (!ready || motion.matches || !precisePointer.matches || event.pointerType === "touch") return;
+    if (!ready || !precisePointer.matches || event.pointerType === "touch") return;
     const bounds = media.getBoundingClientRect();
     const x = (event.clientX - bounds.left) / bounds.width;
     const y = (event.clientY - bounds.top) / bounds.height;
-    if (x < 0 || x >= 1 || y < 0 || y >= 1 || event.target.closest("a")) {
+    if (!(x >= 0 && x < 1 && y >= 0 && y < 1) || event.target.closest("a")) {
       clearHover();
       return;
     }
     hover = { x: x * columns, y: y * rows, amount: hover?.amount ?? 0, active: true };
+    if (hoverLabel) {
+      hoverLabel.style.left = `${x * 100}%`;
+      hoverLabel.style.top = `${y * 100}%`;
+      hoverLabel.toggleAttribute("data-left", bounds.right - event.clientX < 154);
+      hoverLabel.toggleAttribute("data-above", bounds.bottom - event.clientY < 48);
+    }
     queueFrame();
   }, { passive: true });
   hero.addEventListener("pointerleave", clearHover);
   precisePointer.addEventListener("change", clearHover);
 
-  motion.addEventListener("change", () => {
-    if (motion.matches) clearHover();
-    syncPlayback();
-  });
+  motion.addEventListener("change", syncPlayback);
   document.addEventListener("visibilitychange", syncPlayback);
 
   new IntersectionObserver(([entry]) => {
