@@ -16,7 +16,7 @@
     document.documentElement.dataset.opening = pageOptions.get("opening") === "film" ? "film" : "scene";
     document.documentElement.dataset.panorama = pageOptions.get("panorama") === "overview" ? "overview" : "results";
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261216-5">
+  <link rel="stylesheet" href="styles.css?v=20261217">
   <script src="cases.js?v=20261216-3" defer></script>
   <script src="panorama.js?v=20261216-2" defer></script>
   <script src="site.js?v=20261216-2" defer></script>
@@ -66,10 +66,10 @@
           <ul class="project-authors" aria-label="Authors">
             <li>Junsong Zhang<sup>1</sup></li>
             <li>Ziyang Wang<sup>1</sup></li>
-            <li>Chunyu Lin<sup>1</sup></li>
-            <li>Lang Nie<sup>2</sup></li>
             <li>Zhijie Shen<sup>1</sup></li>
             <li>Yinxi He<sup>1</sup></li>
+            <li>Chunyu Lin<sup>1</sup></li>
+            <li>Lang Nie<sup>2</sup></li>
             <li>Rongxin Xu<sup>3</sup></li>
             <li>Tao Hu<sup>3</sup></li>
             <li>Huaida Liu<sup>3</sup></li>
@@ -83,8 +83,9 @@
           </ul>
         </div>
         <nav class="hero-actions" aria-label="Project resources">
-          <span class="project-button project-resource-pending">Paper <small>Coming soon</small></span>
+          <a class="project-button" href="https://arxiv.org/abs/2612.26249">Paper <span aria-hidden="true">↗</span></a>
           <a class="project-button" href="https://github.com/iuiuJaon/Lorikeet">Code <span aria-hidden="true">↗</span></a>
+          <a class="project-button" href="https://huggingface.co/papers/2612.26249">Hugging Face <span aria-hidden="true">↗</span></a>
           <a class="project-button" href="#film"><span class="button-play" aria-hidden="true"></span> Video</a>
           <a class="project-button project-button-primary" href="#scene">Explore the demo <span aria-hidden="true">↓</span></a>
         </nav>
@@ -355,10 +356,14 @@
           <h2 id="bibtex-title">BibTeX</h2>
           <button class="citation-copy" id="citation-copy" type="button" hidden>Copy BibTeX</button>
         </div>
-        <pre class="citation-source" id="citation-source" tabindex="0" aria-label="Provisional BibTeX citation"><code>@misc{zhang-lorikeet,
-  title  = {{Lorikeet}: A Unified Multimodal Model for Panoramic Photography, Perception, and Editing},
-  author = {Junsong Zhang and Ziyang Wang and Chunyu Lin and Lang Nie and Zhijie Shen and Yinxi He and Rongxin Xu and Tao Hu and Huaida Liu and Kang Liao},
-  note   = {Publication details forthcoming}
+        <pre class="citation-source" id="citation-source" tabindex="0" aria-label="BibTeX citation"><code>@misc{zhang2026lorikeetunifiedmultimodalmodel,
+  title = {Lorikeet: A Unified Multimodal Model for Panoramic Photography, Perception, and Editing},
+  author = {Junsong Zhang and Ziyang Wang and Zhijie Shen and Yinxi He and Chunyu Lin and Lang Nie and Rongxin Xu and Tao Hu and Huaida Liu and Kang Liao},
+  year = {2026},
+  eprint = {2612.26249},
+  archivePrefix = {arXiv},
+  primaryClass = {cs.CV},
+  url = {https://arxiv.org/abs/2612.26249}
 }</code></pre>
         <p class="citation-status" id="citation-status" role="status" hidden></p>
       </div>
